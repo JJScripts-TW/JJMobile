@@ -1,4 +1,4 @@
-/* JJ Mobile v1.4 - Neon Mapa + Matar Paladino + Nobre por 1 Pacote (versao para celular) */
+/* JJ Mobile v1.6 - Neon Mapa + Matar Paladino + Nobre por 1 Pacote (versao para celular) */
 (function(){
 var gd=window.game_data;
 if(!gd){alert('Abra o JJ Mobile dentro do Tribal Wars.');return;}
@@ -397,8 +397,15 @@ var lines=txt.split('\n');
 for(var k=0;k<lines.length;k++){var p=lines[k].split(',');if(p[2]==m[1]&&p[3]==m[2]){return{id:p[0],name:decodeURIComponent((p[1]||'').replace(/\+/g,' ')),x:+m[1],y:+m[2]};}}
 throw Error('Não achei nenhuma aldeia em '+c+'.');
 }
+var lastHtml='';
+async function myMap(){
+var m={},txt=await getText('/map/village.txt');
+txt.split('\n').forEach(function(l){var p=l.split(',');if(p[4]==game_data.player.id)m[p[2]+'|'+p[3]]={id:p[0],name:decodeURIComponent((p[1]||'').replace(/\+/g,' '))};});
+return m;
+}
+function nums(t){var r=[],re=/\d{1,3}(?:\.\d{3})+|\d+/g,m;while((m=re.exec(t)))r.push(num(m[0]));return r;}
 async function loadVillages(){
-var html=await getText(base+'overview_villages&mode=prod&page=-1');
+var html=await getText(base+'overview_villages&mode=prod&page=-1');lastHtml=html;
 var d=new DOMParser().parseFromString(html,'text/html'),out=[];
 d.querySelectorAll('tr').forEach(function(tr){
 var q=tr.querySelector('.quickedit-vn');if(!q)return;
@@ -411,6 +418,24 @@ var mt=cell&&cell.textContent.match(/(\d+)\s*\/\s*(\d+)/);
 if(!mt){for(var k=0;k<tds.length;k++){var m2=tds[k].textContent.trim().match(/^(\d+)\s*\/\s*(\d+)$/);if(m2&&+m2[2]<=1500){mt=m2;break;}}}
 if(mt)mer=+mt[1];
 out.push({id:q.dataset.id,name:t.replace(/\s*\(\d{1,3}\|\d{1,3}\).*$/,''),x:+c[1],y:+c[2],wood:num(w.textContent),stone:num(s.textContent),iron:num(i.textContent),mer:mer});
+});
+if(out.length)return out;
+/* visual de cartoes (aplicativo): le o texto na ordem e liga as coordenadas ao id */
+var mp=await myMap(),parts=[],cur=null,walker=d.createTreeWalker(d.body,4,null),n;
+while((n=walker.nextNode())){
+var tx=n.nodeValue.replace(/\s+/g,' ').trim();if(!tx)continue;
+var cm=tx.match(/\((\d{1,3})\|(\d{1,3})\)\s*K\d+/);
+if(cm){cur={k:cm[1]+'|'+cm[2],t:[]};parts.push(cur);}
+else if(cur)cur.t.push(tx);
+}
+parts.forEach(function(pt){
+var v=mp[pt.k];if(!v)return;
+var s2=pt.t.join(' '),ri=s2.search(/Recursos/i),ci=s2.search(/Comerciantes/i);
+if(ri<0)return;
+var rs=nums(s2.slice(ri+8,s2.search(/Armaz/i)>ri?s2.search(/Armaz/i):undefined)).slice(0,3);
+if(rs.length<3)return;
+var mer=ci>=0?(nums(s2.slice(ci+12))[0]||0):0;
+out.push({id:v.id,name:v.name,x:+pt.k.split('|')[0],y:+pt.k.split('|')[1],wood:rs[0],stone:rs[1],iron:rs[2],mer:mer});
 });
 return out;
 }
@@ -479,11 +504,11 @@ status('Procurando destino...');
 target=await findTarget(cfg.coord);
 status('Lendo suas aldeias...');
 rows=await loadVillages();
-if(!rows.length)throw Error('Não consegui ler suas aldeias (tela de produção).');
+if(!rows.length){var er=Error('Não consegui ler suas aldeias (tela de produção).');er.diag=1;throw er;}
 rows.sort(function(a,b){return Math.hypot(a.x-target.x,a.y-target.y)-Math.hypot(b.x-target.x,b.y-target.y);});
 done=0;sentTotal=[0,0,0];recalc();view='send';
 msg='Pronto. Teste primeiro com <b>Enviar só a próxima</b>.';draw();
-}catch(e){view='dest';rows=[];msg='<span style="color:#f85149">'+esc(e.message)+'</span>';draw();}
+}catch(e){view='dest';rows=[];msg='<span style="color:#f85149">'+esc(e.message)+'</span>'+(e.diag?'<button id="jje-dg" style="margin-top:8px">\ud83d\udd27 Copiar diagn\u00f3stico</button>':'');draw();var dg=P.querySelector('#jje-dg');if(dg)dg.onclick=function(){jjDiag('enviar',lastHtml);};}
 }
 async function sendOne(v){
 var url='/game.php?village='+v.id+'&screen=market&ajaxaction=map_send&h='+game_data.csrf;
@@ -543,18 +568,29 @@ async function loadGroups(){
 try{var j=JSON.parse(await getText('/game.php?village='+game_data.village.id+'&screen=groups&mode=overview&ajax=load_group_menu'));
 groups=(j.result||[]).filter(function(x){return +x.group_id>0&&x.type!='separator';}).map(function(x){return{id:+x.group_id,name:String(x.name)};});}catch(e){groups=[];}
 }
+var lastHtml='';
 function parse(html){
-var d=new DOMParser().parseFromString(html,'text/html'),t=d.querySelector('#units_table');
-if(!t)return null;
-var units=[];
-t.querySelectorAll('thead img, tr:first-child img').forEach(function(im){var m=(im.getAttribute('src')||'').match(/unit_(\w+)\.(png|webp|gif)/);if(m&&units.indexOf(m[1])<0)units.push(m[1]);});
+lastHtml=html;
+var d=new DOMParser().parseFromString(html,'text/html'),units=[],tot={},vs=[],rows=0;
+d.querySelectorAll('tr').forEach(function(tr){
+var cells=tr.querySelectorAll('td[class*="unit-item-"]');if(!cells.length)return;
+var o={name:'',u:{}},any=0,q=tr.querySelector('.quickedit-vn');if(q)o.name=q.textContent.trim().replace(/\s*\(\d{1,3}\|\d{1,3}\).*$/,'');
+cells.forEach(function(td){
+var m=String(td.className).match(/unit-item-(\w+)/);if(!m)return;
+var u=m[1],n=parseInt(td.textContent.replace(/\D/g,''),10)||0;
+if(units.indexOf(u)<0){units.push(u);tot[u]=0;}
+o.u[u]=(o.u[u]||0)+n;tot[u]+=n;any+=n;
+});
+rows++;if(any>0)vs.push(o);
+});
+if(rows)return{units:units,tot:tot,vs:vs,rows:rows};
+var t=d.querySelector('#units_table');if(!t)return null;
+t.querySelectorAll('thead img, tr:first-child img').forEach(function(im){var m=(im.getAttribute('src')||'').match(/unit_(\w+)\.(png|webp|gif)/);if(m&&units.indexOf(m[1])<0){units.push(m[1]);tot[m[1]]=0;}});
 if(!units.length)return null;
-var tot={},vs=[],rows=0;units.forEach(function(u){tot[u]=0;});
-t.querySelectorAll('tbody tr, tr').forEach(function(tr){
+t.querySelectorAll('tr').forEach(function(tr){
 if(tr.closest('thead'))return;
 var cells=tr.querySelectorAll('td.unit-item');if(cells.length<units.length)return;
-var q=tr.querySelector('.quickedit-vn,[data-id]'),nm=q?q.textContent.trim().replace(/\s*\(\d{1,3}\|\d{1,3}\).*$/,''):'';
-var o={name:nm,u:{}},any=0;
+var o={name:'',u:{}},any=0;
 units.forEach(function(u,i){var n=parseInt(cells[cells.length-units.length+i].textContent.replace(/\D/g,''),10)||0;o.u[u]=n;tot[u]+=n;any+=n;});
 rows++;if(any>0)vs.push(o);
 });
@@ -590,12 +626,13 @@ h+=res.units.map(function(u){var n=res.tot[u]||0;pop+=n*(POP[u]||0);if(n)any++;r
 if(!any)h+='<div class="h">Nenhuma tropa nessa visão.</div>';
 h+='<div class="u"><span>População usada</span><b>'+fmt(pop)+'</b></div>';
 }
-h+='<div class="st">'+msg+'</div><button id="jjt-r" style="width:100%">🔄 Atualizar</button>';
+h+='<div class="st">'+msg+'</div><button id="jjt-r" style="width:100%">🔄 Atualizar</button><button id="jjt-dg" style="width:100%;margin-top:6px;min-height:38px;font-size:12px">🔧 Copiar diagnóstico</button>';
 P.innerHTML=h;
 P.querySelector('#jjt-x').onclick=function(){P.remove();};
 P.querySelector('#jjt-g').onchange=function(e){cfg.group=+e.target.value;save();run();};
 P.querySelectorAll('button[data-t]').forEach(function(b){b.onclick=function(){cfg.tab=b.dataset.t;save();run();};});
 P.querySelector('#jjt-r').onclick=function(){cache={};run();};
+P.querySelector('#jjt-dg').onclick=function(){jjDiag('contador '+cfg.tab,lastHtml);};
 }
 async function run(){
 busy=true;msg='';draw();
@@ -604,6 +641,29 @@ busy=false;draw();
 }
 draw();
 loadGroups().then(function(){run();});
+}
+
+function jjDiag(title,html){
+var D=document,old=D.getElementById('jjdiag');if(old)old.remove();
+var d=new DOMParser().parseFromString(html||'','text/html'),out=[];
+function clip(s,n){s=String(s||'').replace(/\s+/g,' ').replace(/style="[^"]*"/g,'').replace(/ (onclick|onmouseover|onmouseout|data-title)="[^"]*"/g,'');return s.length>n?s.slice(0,n)+'...':s;}
+out.push('DIAG '+title+' | tamanho '+(html||'').length+' | tabelas '+d.querySelectorAll('table').length+' | #units_table '+(d.querySelector('#units_table')?'sim':'nao')+' | td.unit-item '+d.querySelectorAll('td.unit-item').length+' | .quickedit-vn '+d.querySelectorAll('.quickedit-vn').length);
+var cls={};d.querySelectorAll('[class*="unit-item-"]').forEach(function(e){var m=String(e.className).match(/unit-item-\w+/);if(m)cls[m[0]]=(cls[m[0]]||0)+1;});
+out.push('classes unit-item: '+JSON.stringify(cls));
+var tr=[].slice.call(d.querySelectorAll('tr')).find(function(r){return r.querySelector('[class*="unit-item"]');});
+if(tr)out.push('LINHA TROPAS: '+clip(tr.outerHTML,1500));
+var w=d.createTreeWalker(d.body||d,4,null),n,card=null;
+while((n=w.nextNode())){if(/\(\d{1,3}\|\d{1,3}\)\s*K\d+/.test(n.nodeValue)){card=n.parentNode;break;}}
+if(card){var up=card;for(var i=0;i<3&&up.parentNode&&up.parentNode!==d.body;i++)up=up.parentNode;out.push('CARTAO: '+clip(up.outerHTML,2200));}
+var tx=[],w2=d.createTreeWalker(d.body||d,4,null);while((n=w2.nextNode())){var t=n.nodeValue.trim();if(t)tx.push(t);if(tx.length>70)break;}
+out.push('TEXTO: '+tx.join(' | ').slice(0,900));
+var O=D.createElement('div');O.id='jjdiag';
+O.style.cssText='position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:100000;background:#0d1117;color:#e6edf3;padding:10px;box-sizing:border-box;font:14px Verdana,sans-serif;display:flex;flex-direction:column;gap:8px';
+O.innerHTML='<div>Copie tudo e cole na conversa:</div><textarea id="jjdg-t" readonly style="flex:1;background:#161b22;color:#e6edf3;border:1px solid #30363d;border-radius:8px;font:11px monospace;padding:6px"></textarea><div style="display:flex;gap:8px"><button id="jjdg-c" style="flex:1;min-height:48px;background:#238636;color:#fff;border:0;border-radius:10px;font:bold 15px Verdana,sans-serif">Copiar</button><button id="jjdg-x" style="flex:1;min-height:48px;background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:10px;font:bold 15px Verdana,sans-serif">Fechar</button></div>';
+D.body.appendChild(O);
+var ta=O.querySelector('#jjdg-t');ta.value=out.join('\n\n');
+O.querySelector('#jjdg-x').onclick=function(){O.remove();};
+O.querySelector('#jjdg-c').onclick=function(){ta.focus();ta.select();ta.setSelectionRange(0,ta.value.length);var ok=false;try{ok=D.execCommand('copy');}catch(e){}if(!ok&&navigator.clipboard)navigator.clipboard.writeText(ta.value);};
 }
 
 
@@ -616,6 +676,7 @@ O.innerHTML='<div style="display:flex;align-items:center;gap:8px;padding:6px;bac
 D.body.appendChild(O);
 O.querySelector('#jjmo-x').onclick=function(){O.remove();};
 var f=O.querySelector('#jjmo-f'),st=O.querySelector('#jjmo-s'),t0=Date.now(),done=false;
+f.setAttribute('sandbox','allow-same-origin allow-scripts allow-forms allow-popups allow-modals');
 f.src='/game.php?village='+game_data.village.id+'&screen=map';
 var iv=setInterval(function(){
 if(!D.getElementById('jjmapov')){clearInterval(iv);return;}
@@ -639,7 +700,7 @@ if(ar==='coletor'&&gd.screen==='map'){sessionStorage.removeItem('JJ_SCRIPTS_AUTO
 }catch(e){}
 
 var M=document.createElement('div');M.id='jjmob';
-M.innerHTML='<style>#jjmob{max-height:92vh;overflow:auto;position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:99999;width:min(420px,94vw);background:#0d1117f2;color:#e6edf3;border:1px solid #3ff6;border-radius:14px;padding:12px;font:15px Verdana,sans-serif;box-sizing:border-box;box-shadow:0 8px 30px #000a}#jjmob .lg{text-align:center}#jjmob .lg img{height:64px;max-width:100%}#jjmob .tt{text-align:center;font-weight:bold;color:#3ff;margin:4px 0 10px;letter-spacing:1px}#jjmob button{display:block;width:100%;box-sizing:border-box;min-height:58px;margin:8px 0;background:#161b22;color:#e6edf3;border:1px solid #3ff6;border-radius:12px;font:bold 16px Verdana,sans-serif;text-align:left;padding:10px 14px}#jjmob button small{display:block;font:12px Verdana,sans-serif;color:#8b949e;margin-top:3px}#jjmob button.x{min-height:46px;text-align:center;border-color:#30363d;color:#8b949e}</style><div class="lg"><img src="'+LOGO+'" onerror="this.onerror=null;this.src=\''+LOGO2+'\'"></div><div class="tt">JJ MOBILE v1.4</div><button data-t="neon">⚡ Neon Mapa<small>Cores por grupo, sirene e mover aldeias</small></button><button data-t="pal">☠️ Matar Paladino<small>Paladino + escolta para a defesa</small></button><button data-t="n1p">👑 Nobre por 1 Pacote<small>Lista as aldeias e recruta com 1 toque</small></button><button data-t="col">📍 Coletor de Coordenadas<small>Toque rápido no mapa; arrastar não conta</small></button><button data-t="env">🚚 Enviar Recursos<small>Proporção de cunhagem; segure para enviar tudo</small></button><button data-t="cnt">📊 Contador de Tropas<small>Em casa, em trânsito, apoio e total</small></button><button class="x" data-t="x">✕ Fechar</button>';
+M.innerHTML='<style>#jjmob{max-height:92vh;overflow:auto;position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:99999;width:min(420px,94vw);background:#0d1117f2;color:#e6edf3;border:1px solid #3ff6;border-radius:14px;padding:12px;font:15px Verdana,sans-serif;box-sizing:border-box;box-shadow:0 8px 30px #000a}#jjmob .lg{text-align:center}#jjmob .lg img{height:64px;max-width:100%}#jjmob .tt{text-align:center;font-weight:bold;color:#3ff;margin:4px 0 10px;letter-spacing:1px}#jjmob button{display:block;width:100%;box-sizing:border-box;min-height:58px;margin:8px 0;background:#161b22;color:#e6edf3;border:1px solid #3ff6;border-radius:12px;font:bold 16px Verdana,sans-serif;text-align:left;padding:10px 14px}#jjmob button small{display:block;font:12px Verdana,sans-serif;color:#8b949e;margin-top:3px}#jjmob button.x{min-height:46px;text-align:center;border-color:#30363d;color:#8b949e}</style><div class="lg"><img src="'+LOGO+'" onerror="this.onerror=null;this.src=\''+LOGO2+'\'"></div><div class="tt">JJ MOBILE v1.6</div><button data-t="neon">⚡ Neon Mapa<small>Cores por grupo, sirene e mover aldeias</small></button><button data-t="pal">☠️ Matar Paladino<small>Paladino + escolta para a defesa</small></button><button data-t="n1p">👑 Nobre por 1 Pacote<small>Lista as aldeias e recruta com 1 toque</small></button><button data-t="col">📍 Coletor de Coordenadas<small>Toque rápido no mapa; arrastar não conta</small></button><button data-t="env">🚚 Enviar Recursos<small>Proporção de cunhagem; segure para enviar tudo</small></button><button data-t="cnt">📊 Contador de Tropas<small>Em casa, em trânsito, apoio e total</small></button><button class="x" data-t="x">✕ Fechar</button>';
 document.body.appendChild(M);
 M.querySelectorAll('button').forEach(function(b){b.onclick=function(){M.remove();var t=b.dataset.t;if(t==='neon')jjNoMapa(jjNeonMapa);else if(t==='pal')jjMatarPaladino();else if(t==='col')jjNoMapa(jjColetor);else if(t==='env')jjEnviar();else if(t==='cnt')jjContador();else if(t==='n1p')jjN1P();};});
 

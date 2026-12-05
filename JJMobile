@@ -1,4 +1,4 @@
-/* JJ Mobile v1.7 - Mapa JJ + Matar Paladino + Nobre por 1 Pacote + Enviar + Contador (versao para celular) */
+/* JJ Mobile v2.0 - Mapa JJ + Matar Paladino + Nobre por 1 Pacote + Enviar + Contador (versao para celular) */
 (function(){
 var gd=window.game_data;
 if(!gd){alert('Abra o JJ Mobile dentro do Tribal Wars.');return;}
@@ -134,7 +134,7 @@ function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return
 function sleep(ms){return new Promise(function(r){setTimeout(r,ms);});}
 async function getText(u,o){var r=await fetch(u,Object.assign({credentials:'same-origin'},o||{}));return r.text();}
 function dec(s){try{return decodeURIComponent(String(s||'').replace(/\+/g,' '));}catch(e){return String(s||'');}}
-var troops={},lastUnits='',V={},byId={},players={},pAlly={},allies={},rel={},myAlly='',lastV=null,own=[],groups=[],mem={},marks={},none=[],sel=new Set(),mode='ver',list=[],fmt=0,form=null,selG='',info='',busy='Carregando mapa...',showCfg=false;
+var troops={},lastUnits='',lastRelH='',V={},byId={},players={},pAlly={},allies={},rel={},myAlly='',lastV=null,own=[],groups=[],mem={},marks={},none=[],sel=new Set(),mode='ver',list=[],fmt=0,form=null,selG='',info='',busy='Carregando mapa...',showCfg=false;
 var view={cx:500,cy:500,t:28},W=0,H=0,dpr=window.devicePixelRatio||1,raf=0;
 function ocol(v){
 if(v.o==='0')return'#7d8470';
@@ -202,10 +202,10 @@ need();
 async function loadRel(){
 rel={};
 try{
-var d=new DOMParser().parseFromString(await getText('/game.php?village='+vid+'&screen=ally&mode=contracts'),'text/html'),cur='';
+lastRelH=await getText('/game.php?village='+vid+'&screen=ally&mode=contracts');var d=new DOMParser().parseFromString(lastRelH,'text/html'),cur='';
 var w=d.createTreeWalker(d.body,1|4,null),n;
 while((n=w.nextNode())){
-if(n.nodeType===3){var t=n.nodeValue.toLowerCase();if(/inimig|guerra/.test(t))cur='enemy';else if(/n[aã]o agress|\bnap\b/.test(t))cur='nap';else if(/aliad|aliança/.test(t))cur='ally';}
+if(n.nodeType===3){var t=n.nodeValue.toLowerCase();if(/inimig|guerra/.test(t))cur='enemy';else if(/n[aã]o[\s-]*agress|\bpna\b|\bnap\b/.test(t))cur='nap';else if(/aliad|aliança/.test(t))cur='ally';}
 else if(n.tagName==='A'){var m=(n.getAttribute('href')||'').match(/info_ally.*[?&]id=(\d+)/)||(n.getAttribute('href')||'').match(/id=(\d+).*info_ally/);if(m&&cur)rel[m[1]]=cur;}
 }
 }catch(e){}
@@ -269,11 +269,15 @@ return SP;
 function tcol(a){return 'hsl('+((+a*47)%360)+',80%,55%)';}
 function otext(txt,x,y,c){ctx.lineWidth=3;ctx.strokeStyle='rgba(0,0,0,.75)';ctx.strokeText(txt,x,y);ctx.fillStyle=c;ctx.fillText(txt,x,y);}
 function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();}
-function bdg(x,y,s,bg){rr(x-s/2,y-s/2,s,s,s*.22);ctx.fillStyle=bg;ctx.fill();ctx.lineWidth=1;ctx.strokeStyle='rgba(0,0,0,.8)';ctx.stroke();}
+function bdg(x,y,s,bg,bd){rr(x-s/2,y-s/2,s,s,s*.18);ctx.fillStyle=bg;ctx.fill();ctx.lineWidth=Math.max(1,s*.07);ctx.strokeStyle=bd||'#f2e9cc';ctx.stroke();}
 function icon(k,x,y,s){
-if(k==='atk'){bdg(x,y,s,'#10261a');ctx.strokeStyle='#e8d9b0';ctx.lineWidth=Math.max(1.5,s*.1);ctx.lineCap='round';ctx.beginPath();ctx.moveTo(x-s*.26,y+s*.3);ctx.lineTo(x+s*.16,y-s*.26);ctx.stroke();ctx.fillStyle='#2ee05a';ctx.beginPath();ctx.moveTo(x+s*.0,y-s*.36);ctx.quadraticCurveTo(x+s*.42,y-s*.42,x+s*.36,y+s*.04);ctx.lineTo(x+s*.14,y-s*.08);ctx.closePath();ctx.fill();}
-else if(k==='def'){bdg(x,y,s,'#19c8c8');ctx.font=(s*.72)+'px sans-serif';ctx.textBaseline='middle';ctx.fillStyle='#000';ctx.fillText('🐴',x,y+s*.04);ctx.textBaseline='alphabetic';}
-else if(k==='nob'){bdg(x,y,s,'#3a2d00');ctx.fillStyle='#ffd43b';ctx.beginPath();ctx.moveTo(x-s*.3,y+s*.24);ctx.lineTo(x+s*.3,y+s*.24);ctx.lineTo(x+s*.32,y-s*.16);ctx.lineTo(x+s*.15,y);ctx.lineTo(x,y-s*.3);ctx.lineTo(x-s*.15,y);ctx.lineTo(x-s*.32,y-s*.16);ctx.closePath();ctx.fill();}
+if(k==='atk'){bdg(x,y,s,'#d42a1e');
+ctx.strokeStyle='#e9d9a8';ctx.lineWidth=Math.max(1.5,s*.11);ctx.lineCap='round';ctx.beginPath();ctx.moveTo(x-s*.28,y+s*.32);ctx.lineTo(x+s*.12,y-s*.18);ctx.stroke();
+ctx.fillStyle='#f4f4f4';ctx.strokeStyle='#5a1008';ctx.lineWidth=Math.max(.8,s*.04);ctx.beginPath();ctx.moveTo(x-s*.02,y-s*.34);ctx.quadraticCurveTo(x+s*.40,y-s*.42,x+s*.36,y+s*.06);ctx.lineTo(x+s*.14,y-s*.04);ctx.quadraticCurveTo(x+s*.20,y-s*.18,x-s*.02,y-s*.34);ctx.closePath();ctx.fill();ctx.stroke();}
+else if(k==='def'){bdg(x,y,s,'#4fd8e8');
+ctx.fillStyle='#000';ctx.beginPath();ctx.moveTo(x+s*.32,y+s*.40);ctx.lineTo(x+s*.34,y-s*.02);ctx.lineTo(x+s*.24,y-s*.26);ctx.lineTo(x+s*.20,y-s*.40);ctx.lineTo(x+s*.08,y-s*.24);ctx.lineTo(x-s*.08,y-s*.28);ctx.lineTo(x-s*.36,y+s*.08);ctx.lineTo(x-s*.32,y+s*.22);ctx.lineTo(x-s*.14,y+s*.20);ctx.lineTo(x-s*.04,y+s*.10);ctx.lineTo(x+s*.02,y+s*.40);ctx.closePath();ctx.fill();}
+else if(k==='nob'){bdg(x,y,s,'#ffd83a');
+ctx.fillStyle='#e8a800';ctx.strokeStyle='#5a3d00';ctx.lineWidth=Math.max(.8,s*.05);ctx.beginPath();ctx.moveTo(x-s*.32,y+s*.26);ctx.lineTo(x+s*.32,y+s*.26);ctx.lineTo(x+s*.34,y-s*.18);ctx.lineTo(x+s*.16,y);ctx.lineTo(x,y-s*.32);ctx.lineTo(x-s*.16,y);ctx.lineTo(x-s*.34,y-s*.18);ctx.closePath();ctx.fill();ctx.stroke();}
 else if(k==='kn'){bdg(x,y,s,'#1b2a4a');ctx.fillStyle='#a9bde0';ctx.beginPath();ctx.moveTo(x-s*.26,y-s*.3);ctx.lineTo(x+s*.26,y-s*.3);ctx.lineTo(x+s*.26,y+s*.04);ctx.lineTo(x,y+s*.34);ctx.lineTo(x-s*.26,y+s*.04);ctx.closePath();ctx.fill();ctx.strokeStyle='#ffd43b';ctx.lineWidth=Math.max(1,s*.08);ctx.beginPath();ctx.moveTo(x,y-s*.24);ctx.lineTo(x,y+s*.2);ctx.moveTo(x-s*.16,y-s*.08);ctx.lineTo(x+s*.16,y-s*.08);ctx.stroke();}
 }
 function rng(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
@@ -330,7 +334,7 @@ if(tr&&tr.knight>0)ic.push('kn');
 for(var q=0;q<ic.length&&q<4;q++)icon(ic[q],sx+PP[q][0]*t,sy+PP[q][1]*t,bs);
 if(k==='none'){ctx.font=Math.max(12,t*.7)+'px sans-serif';ctx.fillText('🚨',sx,sy-t*.4);}
 if(sel.has(v.id)){ctx.strokeStyle='#fff';ctx.lineWidth=2.5;ctx.setLineDash([4,3]);ctx.beginPath();ctx.arc(sx,sy,t*.5,0,6.3);ctx.stroke();ctx.setLineDash([]);}
-if(labs){ctx.font='bold 10px Verdana';otext(v.name,sx,sy+t*.5+9,'#fff');}
+
 }else{
 var s0=Math.max(2.2,t*.86);ctx.fillStyle=COL.own;ctx.fillRect(sx-s0/2,sy-s0/2,s0,s0);
 if(k==='none'&&t>=9){ctx.font=Math.max(9,t*.9)+'px sans-serif';ctx.fillText('🚨',sx,sy-s0/2-1);}
@@ -343,7 +347,6 @@ var r=t*(.24+.03*L);
 if(gh)ctx.globalAlpha=.4;
 ctx.fillStyle=gh&&v.o!=='0'?'#8a93a3':oc;ctx.strokeStyle='rgba(0,0,0,.65)';ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(sx,sy,r,0,6.3);ctx.fill();ctx.stroke();
 ctx.globalAlpha=1;
-if(names&&v.o!=='0'){var tg=allies[pAlly[v.o]],pn=players[v.o]||'';ctx.font='bold 9px Verdana';otext((tg?'['+tg+'] ':'')+(t>=22?pn:''),sx,sy-r-3,'#fff');if(t>=34){ctx.font='9px Verdana';otext(v.name,sx,sy+r+10,'#dfe6ee');}}
 }else{
 var s1=Math.max(2,t*.86);
 ctx.fillStyle=gh&&v.o!=='0'?'rgba(120,130,150,.5)':oc;ctx.fillRect(sx-s1/2,sy-s1/2,s1,s1);
@@ -353,6 +356,7 @@ ctx.fillStyle=gh&&v.o!=='0'?'rgba(120,130,150,.5)':oc;ctx.fillRect(sx-s1/2,sy-s1
 if(lastV&&mode!=='col'){ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.strokeRect((lastV.x-view.cx)*t+W/2-t/2-2,(lastV.y-view.cy)*t+H/2-t/2-2,t+4,t+4);}
 for(var i=0;i<list.length;i++){var q2=list[i].split('|'),cx=(+q2[0]-view.cx)*t+W/2,cy=(+q2[1]-view.cy)*t+H/2;ctx.strokeStyle='#58a6ff';ctx.lineWidth=2.5;ctx.strokeRect(cx-t/2,cy-t/2,t,t);}
 if(mode==='col'||mode==='ver'){ctx.fillStyle='rgba(255,255,255,.9)';ctx.fillRect(W/2-1,H/2-8,2,16);ctx.fillRect(W/2-8,H/2-1,16,2);}
+if(mode==='col'||mode==='ver'){var cv=V[Math.round(view.cx)+'|'+Math.round(view.cy)];if(cv){var tg=cv.o!=='0'?allies[pAlly[cv.o]]:'',pn=cv.o==='0'?'Bárbara':(players[cv.o]||''),tx=(tg?'['+tg+'] ':'')+pn+' · '+cv.name,ty=H/2-t*.5-14;ctx.font='bold 13px Verdana';var tw=ctx.measureText(tx).width+16,bx=Math.max(4,Math.min(W-tw-4,W/2-tw/2));ctx.fillStyle='rgba(13,17,23,.92)';rr(bx,ty-13,tw,22,6);ctx.fill();ctx.strokeStyle='#58a6ff';ctx.lineWidth=1;ctx.stroke();ctx.textAlign='left';ctx.fillStyle='#fff';ctx.fillText(tx,bx+8,ty+3);ctx.textAlign='center';}}
 }
 
 /* ---------- toque ---------- */
@@ -459,8 +463,9 @@ PN.querySelectorAll('.cc').forEach(function(s){s.onclick=function(){list.splice(
 function cfgModal(){
 if(MD.innerHTML){MD.innerHTML='';return;}
 var op=function(g,v,t){return '<option value="'+v+'"'+(role(g)==v?' selected':'')+'>'+t+'</option>';};
-MD.innerHTML='<div class="md"><b>Cor de cada grupo</b>'+groups.map(function(g){return '<div style="margin-top:8px">'+esc(g.name)+' ('+((mem[g.id]||[]).size||0)+')<select data-g="'+g.id+'" style="width:100%">'+op(g,'atk','🟥 Ataque')+op(g,'def','🟦 Defesa')+op(g,'ign','⬜ Nenhum')+'</select></div>';}).join('')+'<button id="jm-dgt" style="width:100%;margin-top:10px;min-height:38px;font-size:12px">\ud83d\udd27 Diagn\u00f3stico das tropas (paladino/nobre)</button><label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="jm-gh"'+(cfg.ghost?' checked':'')+' style="width:22px;min-height:22px"> Outros jogadores apagados (modo fantasma)</label><button id="jm-ok" style="width:100%;margin-top:10px">✔ Salvar</button></div>';
+MD.innerHTML='<div class="md"><b>Cor de cada grupo</b>'+groups.map(function(g){return '<div style="margin-top:8px">'+esc(g.name)+' ('+((mem[g.id]||[]).size||0)+')<select data-g="'+g.id+'" style="width:100%">'+op(g,'atk','🟥 Ataque')+op(g,'def','🟦 Defesa')+op(g,'ign','⬜ Nenhum')+'</select></div>';}).join('')+'<button id="jm-dgt" style="width:100%;margin-top:10px;min-height:38px;font-size:12px">\ud83d\udd27 Diagn\u00f3stico das tropas (paladino/nobre)</button><button id="jm-dgr" style="width:100%;margin-top:6px;min-height:38px;font-size:12px">\ud83d\udd27 Diagn\u00f3stico da diplomacia (PNA/aliados)</button><label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="jm-gh"'+(cfg.ghost?' checked':'')+' style="width:22px;min-height:22px"> Outros jogadores apagados (modo fantasma)</label><button id="jm-ok" style="width:100%;margin-top:10px">✔ Salvar</button></div>';
 MD.querySelectorAll('select').forEach(function(s){s.onchange=function(){cfg.roles[s.dataset.g]=s.value;};});
+MD.querySelector('#jm-dgr').onclick=function(){jjDiag('diplomacia | pactos lidos '+Object.keys(rel).length+' | '+JSON.stringify(rel),lastRelH);};
 MD.querySelector('#jm-dgt').onclick=function(){jjDiag('mapa tropas ('+Object.keys(troops).length+' aldeias lidas)',lastUnits);};
 MD.querySelector('#jm-ok').onclick=function(){cfg.ghost=MD.querySelector('#jm-gh').checked;saveCfg();MD.innerHTML='';compute();};
 }
@@ -776,7 +781,7 @@ var ar=sessionStorage.getItem('JJ_SCRIPTS_AUTORUN');
 }catch(e){}
 
 var M=document.createElement('div');M.id='jjmob';
-M.innerHTML='<style>#jjmob{max-height:92vh;overflow:auto;position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:99999;width:min(420px,94vw);background:#0d1117f2;color:#e6edf3;border:1px solid #3ff6;border-radius:14px;padding:12px;font:15px Verdana,sans-serif;box-sizing:border-box;box-shadow:0 8px 30px #000a}#jjmob .lg{text-align:center}#jjmob .lg img{height:64px;max-width:100%}#jjmob .tt{text-align:center;font-weight:bold;color:#3ff;margin:4px 0 10px;letter-spacing:1px}#jjmob button{display:block;width:100%;box-sizing:border-box;min-height:58px;margin:8px 0;background:#161b22;color:#e6edf3;border:1px solid #3ff6;border-radius:12px;font:bold 16px Verdana,sans-serif;text-align:left;padding:10px 14px}#jjmob button small{display:block;font:12px Verdana,sans-serif;color:#8b949e;margin-top:3px}#jjmob button.x{min-height:46px;text-align:center;border-color:#30363d;color:#8b949e}</style><div class="lg"><img src="'+LOGO+'" onerror="this.onerror=null;this.src=\''+LOGO2+'\'"></div><div class="tt">JJ MOBILE v1.8</div><button data-t="mapa">🗺️ Mapa JJ<small>Cores por grupo, sirene, mover aldeias e coletar coordenadas</small></button><button data-t="pal">☠️ Matar Paladino<small>Paladino + escolta para a defesa</small></button><button data-t="n1p">👑 Nobre por 1 Pacote<small>Lista as aldeias e recruta com 1 toque</small></button><button data-t="env">🚚 Enviar Recursos<small>Proporção de cunhagem; segure para enviar tudo</small></button><button data-t="cnt">📊 Contador de Tropas<small>Em casa, em trânsito, apoio e total</small></button><button class="x" data-t="x">✕ Fechar</button>';
+M.innerHTML='<style>#jjmob{max-height:92vh;overflow:auto;position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:99999;width:min(420px,94vw);background:#0d1117f2;color:#e6edf3;border:1px solid #3ff6;border-radius:14px;padding:12px;font:15px Verdana,sans-serif;box-sizing:border-box;box-shadow:0 8px 30px #000a}#jjmob .lg{text-align:center}#jjmob .lg img{height:64px;max-width:100%}#jjmob .tt{text-align:center;font-weight:bold;color:#3ff;margin:4px 0 10px;letter-spacing:1px}#jjmob button{display:block;width:100%;box-sizing:border-box;min-height:58px;margin:8px 0;background:#161b22;color:#e6edf3;border:1px solid #3ff6;border-radius:12px;font:bold 16px Verdana,sans-serif;text-align:left;padding:10px 14px}#jjmob button small{display:block;font:12px Verdana,sans-serif;color:#8b949e;margin-top:3px}#jjmob button.x{min-height:46px;text-align:center;border-color:#30363d;color:#8b949e}</style><div class="lg"><img src="'+LOGO+'" onerror="this.onerror=null;this.src=\''+LOGO2+'\'"></div><div class="tt">JJ MOBILE v2.0</div><button data-t="mapa">🗺️ Mapa JJ<small>Cores por grupo, sirene, mover aldeias e coletar coordenadas</small></button><button data-t="pal">☠️ Matar Paladino<small>Paladino + escolta para a defesa</small></button><button data-t="n1p">👑 Nobre por 1 Pacote<small>Lista as aldeias e recruta com 1 toque</small></button><button data-t="env">🚚 Enviar Recursos<small>Proporção de cunhagem; segure para enviar tudo</small></button><button data-t="cnt">📊 Contador de Tropas<small>Em casa, em trânsito, apoio e total</small></button><button class="x" data-t="x">✕ Fechar</button>';
 document.body.appendChild(M);
 M.querySelectorAll('button').forEach(function(b){b.onclick=function(){M.remove();var t=b.dataset.t;if(t==='mapa')jjMapaJJ();else if(t==='pal')jjMatarPaladino();else if(t==='env')jjEnviar();else if(t==='cnt')jjContador();else if(t==='n1p')jjN1P();};});
 

@@ -1,4 +1,4 @@
-/* JJ Mobile v1.0 - Neon Mapa + Matar Paladino + Nobre por 1 Pacote (versao para celular) */
+/* JJ Mobile v1.4 - Neon Mapa + Matar Paladino + Nobre por 1 Pacote (versao para celular) */
 (function(){
 var gd=window.game_data;
 if(!gd){alert('Abra o JJ Mobile dentro do Tribal Wars.');return;}
@@ -321,16 +321,326 @@ function run(){
 }
 }
 
+function jjColetor(){
+if(typeof game_data==='undefined'){alert('Abra no Tribal Wars');return;}
+if(window.JJColetor){window.JJColetor.off();return;}
+if(game_data.screen!=='map'||!window.TWMap||!TWMap.mapHandler){
+if(confirm('O Coletor funciona na tela do MAPA.\nAbrir o mapa agora? Depois toque no atalho do JJ de novo e ele liga sozinho.')){try{sessionStorage.setItem('JJ_SCRIPTS_AUTORUN','coletor');}catch(e){}location.href=game_data.link_base_pure+'map';}
+return;}
+var D=document,list=[],fmt=0;try{fmt=+(localStorage.getItem('jjColFmt')||0);}catch(e){}
+var h=TWMap.mapHandler,orig=h.onClick,g={x:0,y:0,t:0,ok:false};
+var MAXMOVE=12,MAXMS=450;
+var css=D.createElement('style');
+css.textContent='#jjcol{position:fixed;left:50%;transform:translateX(-50%);bottom:8px;z-index:99999;width:min(420px,96vw);max-height:46vh;display:flex;flex-direction:column;background:#0d1117f2;color:#e6edf3;border:1px solid #3ff6;border-radius:12px;font:14px Verdana,sans-serif;padding:8px;box-sizing:border-box}#jjcol .t{display:flex;justify-content:space-between;align-items:center;font-weight:bold;color:#3ff}#jjcol .ls{overflow:auto;margin:6px 0;display:flex;flex-wrap:wrap;gap:6px;min-height:34px}#jjcol .c{background:#161b22;border:1px solid #3ff6;border-radius:16px;padding:8px 11px}#jjcol .r{display:flex;gap:6px}#jjcol button{flex:1;min-height:46px;background:#161b22;color:#e6edf3;border:1px solid #30363d;border-radius:10px;font:bold 14px Verdana,sans-serif}#jjcol button.go{background:#238636;border-color:#2ea043}#jjcol .h{color:#8b949e;font-size:12px}';
+D.head.appendChild(css);
+var P=D.createElement('div');P.id='jjcol';D.body.appendChild(P);
+function txt(){return list.join(fmt?'\n':' ');}
+function toast(t){try{UI.SuccessMessage(t,1500);}catch(e){}}
+function draw(){
+P.innerHTML='<div class="t"><span>📍 Coletor ('+list.length+')</span><button id="jjc-x" style="flex:none;width:48px;min-height:38px">✕</button></div>'+
+'<div class="h">Toque rápido no mapa para adicionar. Arrastar o mapa não conta. Toque numa coordenada abaixo para tirar.</div>'+
+'<div class="ls">'+(list.length?list.map(function(c,i){return '<span class="c" data-i="'+i+'">'+c+'</span>';}).join(''):'<span class="h">Nenhuma ainda.</span>')+'</div>'+
+'<div class="r"><button class="go" id="jjc-cp">📋 Copiar</button><button id="jjc-f">'+(fmt?'Linhas':'Espaços')+'</button><button id="jjc-cl">Limpar</button></div>';
+P.querySelector('#jjc-x').onclick=off;
+P.querySelector('#jjc-f').onclick=function(){fmt=fmt?0:1;try{localStorage.setItem('jjColFmt',fmt);}catch(e){}draw();};
+P.querySelector('#jjc-cl').onclick=function(){list=[];draw();};
+P.querySelector('#jjc-cp').onclick=copy;
+P.querySelectorAll('.c').forEach(function(s){s.onclick=function(){list.splice(+s.dataset.i,1);draw();};});
+}
+function copy(){
+var t=txt();if(!t){toast('Lista vazia.');return;}
+function fb(){var a=D.createElement('textarea');a.value=t;a.style.cssText='position:fixed;top:0;left:0;opacity:0';D.body.appendChild(a);a.focus();a.select();var ok=false;try{ok=D.execCommand('copy');}catch(e){}a.remove();toast(ok?'Copiado: '+list.length+' coordenadas':'Não consegui copiar.');}
+if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(function(){toast('Copiado: '+list.length+' coordenadas');},fb);else fb();
+}
+function start(e){var p=(e.touches&&e.touches[0])||e;g.x=p.clientX;g.y=p.clientY;g.t=Date.now();g.ok=false;}
+function end(e){var p=(e.changedTouches&&e.changedTouches[0])||e;g.ok=Math.hypot(p.clientX-g.x,p.clientY-g.y)<=MAXMOVE&&Date.now()-g.t<=MAXMS;}
+var ev=[['touchstart',start],['touchend',end],['mousedown',start],['mouseup',end]];
+ev.forEach(function(a){D.addEventListener(a[0],a[1],true);});
+h.onClick=function(x,y){
+if(!g.ok)return false;
+g.ok=false;
+var c=x+'|'+y,i=list.indexOf(c);
+if(i>-1)list.splice(i,1);else list.push(c);
+draw();return false;
+};
+function off(){
+ev.forEach(function(a){D.removeEventListener(a[0],a[1],true);});
+h.onClick=orig;P.remove();css.remove();delete window.JJColetor;
+}
+window.JJColetor={off:off};
+draw();
+}
+
+function jjEnviar(){
+if(typeof game_data==='undefined'){alert('Abra no Tribal Wars');return;}
+var D=document,KS='jjenv_'+game_data.world;
+var old=D.getElementById('jjenv');if(old)old.remove();
+var cfg={coord:'',w:28,s:30,i:25,res:0,min:1000,rate:4};
+try{Object.assign(cfg,JSON.parse(localStorage.getItem(KS)||'{}'));}catch(e){}
+function save(){try{localStorage.setItem(KS,JSON.stringify(cfg));}catch(e){}}
+function sleep(ms){return new Promise(function(r){setTimeout(r,ms);});}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+function num(t){return parseInt(String(t).replace(/\D/g,''),10)||0;}
+function fmt(n){return String(n).replace(/\B(?=(\d{3})+(?!\d))/g,'.');}
+var base=game_data.link_base_pure;
+var view='dest',target=null,rows=[],queue=[],idx=0,holding=false,busy=false,msg='',sentTotal=[0,0,0],done=0;
+var P=D.createElement('div');P.id='jjenv';D.body.appendChild(P);
+function stopHold(){holding=false;var b=P.querySelector('#jje-hold');if(b)b.classList.remove('on');}
+['pointerup','pointercancel','touchend','touchcancel','mouseup'].forEach(function(e){D.addEventListener(e,stopHold,true);});
+var css='<style>#jjenv{position:fixed;top:30px;left:50%;transform:translateX(-50%);z-index:99999;width:min(460px,98vw);max-height:92vh;overflow:auto;background:#0d1117f2;color:#e6edf3;border:1px solid #d2992266;border-radius:12px;font:14px Verdana,sans-serif;padding:10px;box-sizing:border-box;-webkit-user-select:none;user-select:none}#jjenv .t{display:flex;justify-content:space-between;align-items:center;font-weight:bold;color:#d29922;font-size:15px}#jjenv .h{color:#8b949e;font-size:12px;margin-top:6px}#jjenv input{width:100%;box-sizing:border-box;min-height:44px;background:#161b22;color:#e6edf3;border:1px solid #30363d;border-radius:8px;font:15px Verdana,sans-serif;padding:6px;margin:3px 0}#jjenv .g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}#jjenv button{display:block;width:100%;box-sizing:border-box;min-height:46px;margin:5px 0;background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:10px;font:bold 14px Verdana,sans-serif}#jjenv button.go{background:#238636;border-color:#2ea043}#jjenv button.hold{min-height:84px;font-size:17px;background:#9e6a03;border-color:#d29922;touch-action:none;-webkit-touch-callout:none}#jjenv button.hold.on{background:#da3633;border-color:#f85149}#jjenv .rw{display:flex;justify-content:space-between;gap:8px;border-top:1px solid #21262d;padding:7px 0;font-size:13px}#jjenv .rw.ok{color:#3fb950}#jjenv .rw.er{color:#f85149}#jjenv .st{margin:8px 0;color:#d29922}#jjenv .xx{width:48px;min-height:38px;margin:0}#jjenv .bar{height:6px;background:#30363d;border-radius:3px;overflow:hidden}#jjenv .bar i{display:block;height:100%;background:#3fb950}</style>';
+function status(t){msg=t;var e=P.querySelector('#jje-st');if(e)e.innerHTML=t;}
+async function getText(u,o){var r=await fetch(u,Object.assign({credentials:'same-origin'},o||{}));return r.text();}
+async function findTarget(c){
+var m=String(c).match(/(\d{1,3})\|(\d{1,3})/);if(!m)throw Error('Coordenada inválida. Use o formato 500|500.');
+var txt=await getText('/map/village.txt');
+var lines=txt.split('\n');
+for(var k=0;k<lines.length;k++){var p=lines[k].split(',');if(p[2]==m[1]&&p[3]==m[2]){return{id:p[0],name:decodeURIComponent((p[1]||'').replace(/\+/g,' ')),x:+m[1],y:+m[2]};}}
+throw Error('Não achei nenhuma aldeia em '+c+'.');
+}
+async function loadVillages(){
+var html=await getText(base+'overview_villages&mode=prod&page=-1');
+var d=new DOMParser().parseFromString(html,'text/html'),out=[];
+d.querySelectorAll('tr').forEach(function(tr){
+var q=tr.querySelector('.quickedit-vn');if(!q)return;
+var t=q.textContent.trim(),c=t.match(/\((\d{1,3})\|(\d{1,3})\)/);if(!c)return;
+var w=tr.querySelector('.wood'),s=tr.querySelector('.stone'),i=tr.querySelector('.iron');
+if(!w||!s||!i)return;
+var mer=0,link=tr.querySelector('a[href*="screen=market"]'),cell=link&&link.closest('td');
+var tds=[].slice.call(tr.querySelectorAll('td'));
+var mt=cell&&cell.textContent.match(/(\d+)\s*\/\s*(\d+)/);
+if(!mt){for(var k=0;k<tds.length;k++){var m2=tds[k].textContent.trim().match(/^(\d+)\s*\/\s*(\d+)$/);if(m2&&+m2[2]<=1500){mt=m2;break;}}}
+if(mt)mer=+mt[1];
+out.push({id:q.dataset.id,name:t.replace(/\s*\(\d{1,3}\|\d{1,3}\).*$/,''),x:+c[1],y:+c[2],wood:num(w.textContent),stone:num(s.textContent),iron:num(i.textContent),mer:mer});
+});
+return out;
+}
+function plan(v){
+var rw=cfg.w,rs=cfg.s,ri=cfg.i,tot=rw+rs+ri;if(tot<=0)return null;
+var aw=Math.max(0,v.wood-cfg.res),as=Math.max(0,v.stone-cfg.res),ai=Math.max(0,v.iron-cfg.res);
+var k=Math.min(rw?aw/rw:1e9,rs?as/rs:1e9,ri?ai/ri:1e9,v.mer*1000/tot);
+if(!isFinite(k)||k<=0)return null;
+var o=[Math.floor(k*rw),Math.floor(k*rs),Math.floor(k*ri)];
+if(o[0]+o[1]+o[2]<cfg.min)return null;
+return o;
+}
+function recalc(){
+queue=[];
+rows.forEach(function(v){
+if(v.state==='ok')return;
+var p=(target&&String(v.id)===String(target.id))?null:plan(v);
+v.p=p;if(p)queue.push(v);
+});
+idx=0;
+}
+function draw(){
+var h=css+'<div class="t"><span>🚚 Enviar Recursos</span><button class="xx" id="jje-x">✕</button></div>';
+if(view==='dest'||!rows.length){
+h+='<div class="h">Para qual aldeia enviar? (sua ou de um amigo)</div><input id="jje-c" inputmode="text" placeholder="500|500" value="'+esc(cfg.coord)+'">';
+h+='<button class="go" id="jje-go">Continuar ›</button><div class="st" id="jje-st">'+msg+'</div>';
+P.innerHTML=h;
+P.querySelector('#jje-x').onclick=function(){holding=false;P.remove();};
+var inp=P.querySelector('#jje-c');
+inp.onkeydown=function(e){if(e.key==='Enter')P.querySelector('#jje-go').click();};
+P.querySelector('#jje-go').onclick=function(){cfg.coord=inp.value.trim();save();load();};
+return;
+}
+var tot=queue.length,pend=queue.slice(idx).length;
+h+='<div class="h">Enviando para</div><div style="font-size:16px"><b>'+esc(target.name)+'</b> <span class="h">('+target.x+'|'+target.y+')</span></div>';
+h+='<div class="h">Proporção (cunhagem: 28 · 30 · 25)</div><div class="g3"><input id="jje-w" type="number" value="'+cfg.w+'"><input id="jje-s" type="number" value="'+cfg.s+'"><input id="jje-i" type="number" value="'+cfg.i+'"></div>';
+h+='<div class="g3"><div class="h">Madeira</div><div class="h">Argila</div><div class="h">Ferro</div></div>';
+h+='<div class="g3"><div><div class="h">Deixar em cada aldeia</div><input id="jje-r" type="number" value="'+cfg.res+'"></div><div><div class="h">Mínimo por envio</div><input id="jje-m" type="number" value="'+cfg.min+'"></div><div><div class="h">Envios por segundo</div><input id="jje-rt" type="number" min="1" max="8" value="'+cfg.rate+'"></div></div>';
+h+='<button id="jje-ap">Aplicar proporção</button>';
+h+='<div class="h">'+rows.length+' aldeias · '+tot+' com envio · '+done+' enviadas</div>';
+h+='<div class="bar"><i style="width:'+(tot+done?Math.round(done/(tot+done)*100):0)+'%"></i></div>';
+h+='<button class="hold" id="jje-hold">👆 SEGURE PARA ENVIAR TUDO<br><span style="font-size:12px;font-weight:normal">Solte para parar · '+pend+' restantes · '+cfg.rate+'/s</span></button>';
+h+='<button id="jje-one">Enviar só a próxima</button><button id="jje-bk">‹ Trocar destino</button>';
+h+='<div class="h">Já enviado: '+fmt(sentTotal[0])+' / '+fmt(sentTotal[1])+' / '+fmt(sentTotal[2])+'</div>';
+h+=rows.slice(0,60).map(function(v){return '<div class="rw '+(v.state||'')+'"><span>'+esc(v.name)+'<br><small>'+(v.p?fmt(v.p[0])+' / '+fmt(v.p[1])+' / '+fmt(v.p[2]):'sem envio')+'</small></span><span>'+(v.state==='ok'?'✅':v.state==='er'?'⚠️ '+esc(v.err||''):'')+'</span></div>';}).join('');
+if(rows.length>60)h+='<div class="h">... e mais '+(rows.length-60)+' aldeias na fila.</div>';
+h+='<div class="st" id="jje-st">'+msg+'</div>';
+P.innerHTML=h;
+P.querySelector('#jje-x').onclick=function(){holding=false;P.remove();};
+P.querySelector('#jje-bk').onclick=function(){holding=false;view='dest';rows=[];msg='';draw();};
+P.querySelector('#jje-ap').onclick=function(){
+cfg.w=+P.querySelector('#jje-w').value||0;cfg.s=+P.querySelector('#jje-s').value||0;cfg.i=+P.querySelector('#jje-i').value||0;cfg.res=Math.max(0,+P.querySelector('#jje-r').value||0);cfg.min=Math.max(1,+P.querySelector('#jje-m').value||1000);cfg.rate=Math.min(8,Math.max(1,+P.querySelector('#jje-rt').value||4));save();
+rows.forEach(function(v){if(v.state!=='ok')v.state='';});recalc();msg='Proporção aplicada.';draw();
+};
+var hb=P.querySelector('#jje-hold');
+['contextmenu','selectstart','dragstart'].forEach(function(e){hb.addEventListener(e,function(ev){ev.preventDefault();});});
+function down(ev){ev.preventDefault();if(holding)return;holding=true;hb.classList.add('on');loop();}
+function up(){holding=false;hb.classList.remove('on');}
+hb.addEventListener('pointerdown',down);
+['pointerup','pointercancel','pointerleave','lostpointercapture'].forEach(function(e){hb.addEventListener(e,up);});
+P.querySelector('#jje-one').onclick=function(){sendNext(true);};
+}
+async function load(){
+try{
+status('Procurando destino...');
+target=await findTarget(cfg.coord);
+status('Lendo suas aldeias...');
+rows=await loadVillages();
+if(!rows.length)throw Error('Não consegui ler suas aldeias (tela de produção).');
+rows.sort(function(a,b){return Math.hypot(a.x-target.x,a.y-target.y)-Math.hypot(b.x-target.x,b.y-target.y);});
+done=0;sentTotal=[0,0,0];recalc();view='send';
+msg='Pronto. Teste primeiro com <b>Enviar só a próxima</b>.';draw();
+}catch(e){view='dest';rows=[];msg='<span style="color:#f85149">'+esc(e.message)+'</span>';draw();}
+}
+async function sendOne(v){
+var url='/game.php?village='+v.id+'&screen=market&ajaxaction=map_send&h='+game_data.csrf;
+var body=new URLSearchParams({target_id:target.id,wood:v.p[0],stone:v.p[1],iron:v.p[2]});
+var r=await fetch(url,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded','TribalWars-Ajax':'1'},body:body.toString()});
+var t=await r.text();
+if(/bot_check|botprotection|captcha/i.test(t))throw Error('CAPTCHA: resolva no jogo e volte.');
+var j;try{j=JSON.parse(t);}catch(e){throw Error('Resposta inesperada do jogo. Nada garantido enviado, confira no jogo.');}
+if(j.error)throw Error(String(j.error).replace(/<[^>]*>/g,''));
+if(j.response&&j.response.error)throw Error(String(j.response.error).replace(/<[^>]*>/g,''));
+return j;
+}
+async function sendNext(single){
+if(busy)return false;
+if(idx>=queue.length){status('✅ Fila terminada.');return false;}
+busy=true;
+var v=queue[idx];
+try{
+await sendOne(v);
+v.state='ok';done++;sentTotal[0]+=v.p[0];sentTotal[1]+=v.p[1];sentTotal[2]+=v.p[2];idx++;
+busy=false;if(single||idx>=queue.length||!holding)draw();
+return true;
+}catch(e){
+v.state='er';v.err=e.message;holding=false;busy=false;idx++;
+msg='<span style="color:#f85149">Parou em '+esc(v.name)+': '+esc(e.message)+'</span>';draw();return false;
+}
+}
+async function loop(){
+while(holding&&idx<queue.length){
+var t0=Date.now(),ok=await sendNext(false);
+if(!ok)break;
+var hb=P.querySelector('#jje-hold');if(hb)hb.innerHTML='👆 ENVIANDO... '+done+'<br><span style="font-size:12px;font-weight:normal">Solte para parar</span>';
+await sleep(Math.max(0,1000/(cfg.rate||4)-(Date.now()-t0)));
+}
+if(!holding||idx>=queue.length){draw();if(idx>=queue.length)status('✅ Fila terminada: '+done+' envios.');}
+}
+draw();
+}
+
+function jjContador(){
+if(typeof game_data==='undefined'){alert('Abra no Tribal Wars');return;}
+var D=document,KS='jjcnt_'+game_data.world;
+var old=D.getElementById('jjcnt');if(old)old.remove();
+var cfg={tab:'own_home',group:0};
+try{Object.assign(cfg,JSON.parse(localStorage.getItem(KS)||'{}'));}catch(e){}
+function save(){try{localStorage.setItem(KS,JSON.stringify(cfg));}catch(e){}}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+function fmt(n){return String(n).replace(/\B(?=(\d{3})+(?!\d))/g,'.');}
+var NAMES={spear:'Lanceiro',sword:'Espadachim',axe:'Bárbaro',archer:'Arqueiro',spy:'Explorador',light:'Cav. leve',marcher:'Arq. a cavalo',heavy:'Cav. pesada',ram:'Aríete',catapult:'Catapulta',knight:'Paladino',snob:'Nobre',militia:'Milícia'};
+var POP={spear:1,sword:1,axe:1,archer:1,spy:2,light:4,marcher:5,heavy:6,ram:5,catapult:8,knight:10,snob:100,militia:0};
+var TABS=[['own_home','🏠 Em casa'],['moving','🚶 Em trânsito'],['away','🛡️ Fora (apoio)'],['all','🧮 Total']];
+var groups=[],cache={},msg='',res=null,showV=false,busy=false;
+var P=D.createElement('div');P.id='jjcnt';D.body.appendChild(P);
+var css='<style>#jjcnt{position:fixed;top:30px;left:50%;transform:translateX(-50%);z-index:99999;width:min(460px,98vw);max-height:92vh;overflow:auto;background:#0d1117f2;color:#e6edf3;border:1px solid #58a6ff66;border-radius:12px;font:14px Verdana,sans-serif;padding:10px;box-sizing:border-box}#jjcnt .t{display:flex;justify-content:space-between;align-items:center;font-weight:bold;color:#58a6ff;font-size:15px}#jjcnt .h{color:#8b949e;font-size:12px;margin-top:6px}#jjcnt select{width:100%;box-sizing:border-box;min-height:44px;background:#161b22;color:#e6edf3;border:1px solid #30363d;border-radius:8px;font:14px Verdana,sans-serif;padding:6px;margin:3px 0 6px}#jjcnt button{box-sizing:border-box;min-height:46px;background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:10px;font:bold 13px Verdana,sans-serif}#jjcnt button.on{background:#1f6feb;border-color:#58a6ff}#jjcnt .tb{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0}#jjcnt .xx{width:48px;min-height:38px}#jjcnt .u{display:flex;justify-content:space-between;border-top:1px solid #21262d;padding:8px 2px;font-size:15px}#jjcnt .u b{color:#7ee787}#jjcnt .st{margin:8px 0;color:#d29922}#jjcnt table{width:100%;border-collapse:collapse;font-size:12px}#jjcnt td,#jjcnt th{padding:4px;border-bottom:1px solid #21262d;text-align:right}#jjcnt td:first-child,#jjcnt th:first-child{text-align:left}#jjcnt .sc{overflow:auto;max-height:36vh}</style>';
+async function getText(u){var r=await fetch(u,{credentials:'same-origin'});return r.text();}
+async function loadGroups(){
+try{var j=JSON.parse(await getText('/game.php?village='+game_data.village.id+'&screen=groups&mode=overview&ajax=load_group_menu'));
+groups=(j.result||[]).filter(function(x){return +x.group_id>0&&x.type!='separator';}).map(function(x){return{id:+x.group_id,name:String(x.name)};});}catch(e){groups=[];}
+}
+function parse(html){
+var d=new DOMParser().parseFromString(html,'text/html'),t=d.querySelector('#units_table');
+if(!t)return null;
+var units=[];
+t.querySelectorAll('thead img, tr:first-child img').forEach(function(im){var m=(im.getAttribute('src')||'').match(/unit_(\w+)\.(png|webp|gif)/);if(m&&units.indexOf(m[1])<0)units.push(m[1]);});
+if(!units.length)return null;
+var tot={},vs=[],rows=0;units.forEach(function(u){tot[u]=0;});
+t.querySelectorAll('tbody tr, tr').forEach(function(tr){
+if(tr.closest('thead'))return;
+var cells=tr.querySelectorAll('td.unit-item');if(cells.length<units.length)return;
+var q=tr.querySelector('.quickedit-vn,[data-id]'),nm=q?q.textContent.trim().replace(/\s*\(\d{1,3}\|\d{1,3}\).*$/,''):'';
+var o={name:nm,u:{}},any=0;
+units.forEach(function(u,i){var n=parseInt(cells[cells.length-units.length+i].textContent.replace(/\D/g,''),10)||0;o.u[u]=n;tot[u]+=n;any+=n;});
+rows++;if(any>0)vs.push(o);
+});
+return{units:units,tot:tot,vs:vs,rows:rows};
+}
+function url(tab,g){
+var m={own_home:'own_home',moving:'moving',away:'away'}[tab];
+return '/game.php?village='+game_data.village.id+'&screen=overview_villages&mode=units&type='+m+'&group='+g+'&page=-1';
+}
+async function fetchTab(tab,g){
+var k=tab+'_'+g;if(cache[k])return cache[k];
+var r=parse(await getText(url(tab,g)));
+if(!r)throw Error('Não consegui ler a tabela de tropas (precisa da visão de tropas liberada).');
+cache[k]=r;return r;
+}
+async function compute(){
+if(cfg.tab==='all'){
+var a=await fetchTab('own_home',cfg.group),b=await fetchTab('moving',cfg.group),c=await fetchTab('away',cfg.group);
+var units=[],tot={};[a,b,c].forEach(function(x){x.units.forEach(function(u){if(units.indexOf(u)<0){units.push(u);tot[u]=0;}});});
+[a,b,c].forEach(function(x){x.units.forEach(function(u){tot[u]+=x.tot[u];});});
+return{units:units,tot:tot,vs:[],rows:a.rows+b.rows+c.rows,parts:[a,b,c]};
+}
+return fetchTab(cfg.tab,cfg.group);
+}
+function draw(){
+var h=css+'<div class="t"><span>📊 Contador de Tropas</span><button class="xx" id="jjt-x">✕</button></div>';
+h+='<div class="h">Grupo</div><select id="jjt-g"><option value="0">Todas as aldeias</option>'+groups.map(function(g){return '<option value="'+g.id+'"'+(cfg.group==g.id?' selected':'')+'>'+esc(g.name)+'</option>';}).join('')+'</select>';
+h+='<div class="tb">'+TABS.map(function(t){return '<button data-t="'+t[0]+'" class="'+(cfg.tab==t[0]?'on':'')+'">'+t[1]+'</button>';}).join('')+'</div>';
+if(busy)h+='<div class="st">Lendo...</div>';
+else if(res){
+var pop=0,any=0;
+h+=res.units.map(function(u){var n=res.tot[u]||0;pop+=n*(POP[u]||0);if(n)any++;return n?'<div class="u"><span>'+esc(NAMES[u]||u)+'</span><b>'+fmt(n)+'</b></div>':'';}).join('');
+if(!any)h+='<div class="h">Nenhuma tropa nessa visão.</div>';
+h+='<div class="u"><span>População usada</span><b>'+fmt(pop)+'</b></div>';
+}
+h+='<div class="st">'+msg+'</div><button id="jjt-r" style="width:100%">🔄 Atualizar</button>';
+P.innerHTML=h;
+P.querySelector('#jjt-x').onclick=function(){P.remove();};
+P.querySelector('#jjt-g').onchange=function(e){cfg.group=+e.target.value;save();run();};
+P.querySelectorAll('button[data-t]').forEach(function(b){b.onclick=function(){cfg.tab=b.dataset.t;save();run();};});
+P.querySelector('#jjt-r').onclick=function(){cache={};run();};
+}
+async function run(){
+busy=true;msg='';draw();
+try{res=await compute();}catch(e){res=null;msg='<span style="color:#f85149">'+esc(e.message)+'</span>';}
+busy=false;draw();
+}
+draw();
+loadGroups().then(function(){run();});
+}
+
+
+function jjNoMapa(fn){
+if(window.game_data&&game_data.screen==='map'&&window.TWMap&&TWMap.mapHandler){fn();return;}
+var D=document,old=D.getElementById('jjmapov');if(old)old.remove();
+var O=D.createElement('div');O.id='jjmapov';
+O.style.cssText='position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:99998;background:#0d1117;display:flex;flex-direction:column';
+O.innerHTML='<div style="display:flex;align-items:center;gap:8px;padding:6px;background:#161b22;border-bottom:1px solid #30363d"><button id="jjmo-x" style="min-height:42px;padding:0 14px;background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:8px;font:bold 14px Verdana,sans-serif">‹ Voltar à praça</button><span id="jjmo-s" style="color:#8b949e;font:13px Verdana,sans-serif">Abrindo o mapa...</span></div><iframe id="jjmo-f" style="flex:1;border:0;width:100%;background:#fff"></iframe>';
+D.body.appendChild(O);
+O.querySelector('#jjmo-x').onclick=function(){O.remove();};
+var f=O.querySelector('#jjmo-f'),st=O.querySelector('#jjmo-s'),t0=Date.now(),done=false;
+f.src='/game.php?village='+game_data.village.id+'&screen=map';
+var iv=setInterval(function(){
+if(!D.getElementById('jjmapov')){clearInterval(iv);return;}
+try{
+var w=f.contentWindow;
+if(w&&w.TWMap&&w.TWMap.mapHandler&&w.game_data&&w.game_data.screen==='map'&&w.document.readyState!=='loading'){
+clearInterval(iv);done=true;st.textContent='';
+w.eval('('+fn.toString()+')()');
+}
+}catch(e){}
+if(!done&&Date.now()-t0>20000){clearInterval(iv);st.textContent='O mapa demorou para abrir. Toque em Voltar e tente de novo.';}
+},400);
+}
+
 async function jjN1P(){if(typeof game_data=='undefined'){alert('Abra no Tribal Wars');return;}const I='jjn1',B=game_data.link_base_pure,U=(v,t)=>B.replace(/village=\d+/,'village='+v)+t,S=m=>new Promise(r=>setTimeout(r,m)),P=new DOMParser(),KS='jjn1_'+game_data.world+'_'+game_data.player.id;document.getElementById(I)?.remove();const X=document.createElement('div');X.id=I;X.innerHTML='<style>#jjn1{position:fixed;top:40px;left:50%;transform:translateX(-50%);z-index:99999;width:min(620px,98vw);max-height:86vh;display:flex;flex-direction:column;background:#0d1117f0;color:#e6edf3;border:1px solid #2ea04366;border-radius:12px;font:14px Verdana,sans-serif}#jjn1 header{flex-wrap:wrap;display:flex;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid #30363d}#jjn1 header b{flex:1;color:#3fb950}#jjn1 button{background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:8px;padding:9px 12px;min-height:42px;font-size:14px;cursor:pointer}#jjn1 .cf{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px 10px;border-bottom:1px solid #30363d}#jjn1 .cf input[type=number]{width:80px;min-height:42px;font-size:14px;background:#161b22;color:#e6edf3;border:1px solid #30363d;border-radius:8px;padding:6px}#jjn1 input[type=checkbox]{width:22px;height:22px}#jjn1 .br{height:4px;background:#30363d}#jjn1 .br i{display:block;height:100%;width:0;background:#3fb950}#jjn1 .st{padding:6px 10px;color:#8b949e}#jjn1 .st.w{color:#d29922;font-weight:bold}#jjn1 .ls{overflow:auto;padding:0 8px 8px}#jjn1 table{width:100%;border-collapse:collapse}#jjn1 td,#jjn1 th{padding:5px;border-bottom:1px solid #21262d;text-align:left}#jjn1 th{position:sticky;top:0;background:#161b22;color:#8b949e}#jjn1 tr.u td{background:#2ea04326}#jjn1 tr.u .c{color:#3fb950;font-weight:bold}#jjn1 a{color:#58a6ff}#jjn1 .d{display:none;font-size:11px;color:#8b949e}#jjn1.g .d{display:block}#jjn1 .ac button{margin:3px 1px;padding:10px 10px}#jjn1 .ac .rc{background:#238636;border-color:#2ea043}#jjn1 .ac .rc:disabled{opacity:.5}#jjn1 .ok{color:#3fb950}#jjn1 .wa{color:#d29922}#jjn1 label{font-size:13px;color:#8b949e;display:flex;gap:6px;align-items:center}</style><header><b>👑 Nobre por 1 Pacote</b><label><input type="checkbox" id="jj1s" checked> só 1</label><button id="jj1d">🔍</button><button id="jj1x">✕</button></header><div class="cf"><label>Começar na nº</label><input type="number" id="jj1n" min="1" value="1"><span id="jj1q" style="color:#8b949e"></span><button id="jj1g">▶ Iniciar</button><button id="jj1z" disabled>⏸ Pausar</button><button id="jj1r" title="Apaga o progresso salvo e busca a lista de aldeias de novo">🔄 Nova busca</button></div><div class="br"><i id="jj1p"></i></div><div class="st" id="jj1t">Carregando…</div><div class="ls"><table><thead><tr><th>#</th><th>Aldeia</th><th>Coord</th><th>Custo</th><th>Ações</th></tr></thead><tbody id="jj1b"></tbody></table></div>';document.body.appendChild(X);const E=s=>document.getElementById('jj1'+s),T=(t,w)=>{E('t').innerHTML=t;E('t').className='st'+(w?' w':'');};let Z=1,run=0,A=[],R=[],pos=0;const save=()=>{try{localStorage.setItem(KS,JSON.stringify({t:Date.now(),A,R,n:pos}));}catch(e){}};const clr=()=>{try{localStorage.removeItem(KS);}catch(e){}};const bar=()=>{E('p').style.width=(A.length?pos/A.length*100:0)+'%';E('q').textContent='de '+A.length;};E('x').onclick=()=>{Z=1;if(run)save();X.remove();};E('d').onclick=()=>X.classList.toggle('g');function D(){const o=E('s').checked,F=R.filter(r=>r.a&&(!o||r.bp>0||r.c===1||r.st)).sort((a,b)=>(a.c??999)-(b.c??999));E('b').innerHTML=F.map(r=>'<tr class="'+(r.bp>0||r.c===1?'u':'')+'"><td>'+(r.i+1)+'</td><td><a href="'+U(r.id,'snob')+'" target="_blank">'+r.n+'</a><div class="d">'+((r.t||[]).join('<br>')||'(sem custo)')+'</div></td><td>'+r.k+'</td><td class="c">'+(r.c??'?')+(r.bp>1?' ('+r.bp+'x)':'')+'</td><td class="ac">'+(r.st?'<span class="'+(r.st[0]=='✅'?'ok':'wa')+'">'+r.st+'</span> ':'')+(r.h&&(r.bp>0||r.c===1)?'<button class="rc" data-r="'+r.id+'">👑 Recrutar</button>':'')+'<button data-o="'+r.id+'" title="Abrir a Academia em nova aba">↗ Abrir</button></td></tr>').join('')||'<tr><td colspan="5" style="color:#8b949e">'+(o?'Nenhuma aldeia a 1 pacote (ainda).':'Nada encontrado.')+'</td></tr>';}function L(h){const d=P.parseFromString(h,'text/html'),ar=d.querySelector('#content_value')||d.body,x=ar.textContent.replace(/\s+/g,' ').toLowerCase();const m=x.match(/custo\s*-\s*pr[oó]ximo nobre:?\s*([\d.]+)\s*x/),g=x.match(/a bom pre[cç]o:?\s*(\d+)/),q=x.match(/nobres em produ[cç][aã]o:?\s*(\d+)/),j=x.indexOf('custo'),k=ar.querySelector('a[href*="action=train"]');return{c:m?+m[1].replace(/\./g,''):null,bp:g?+g[1]:0,np:q?+q[1]:null,t:j<0?[]:['…'+x.slice(j,j+90)+'…'],a:/academia/.test(x)&&!!m,h:k?k.getAttribute('href'):null};}const BOT=h=>/bot_check|botprotection|captcha/i.test(h);async function G(u){for(let k=0;k<3;k++){const c=new AbortController(),t=setTimeout(()=>c.abort(),15000);try{const r=await fetch(u,{credentials:'same-origin',signal:c.signal});const h=await r.text();clearTimeout(t);return h;}catch(e){clearTimeout(t);if(k==2)throw e;await S(2000);}}}E('b').onclick=async ev=>{const b=ev.target.closest('button');if(!b)return;if(b.dataset.o){window.open(U(b.dataset.o,'snob'),'_blank');return;}const r=R.find(z=>z.id==b.dataset.r);if(!r||!r.h)return;if(!confirm('Recrutar 1 nobre em '+r.n+' ('+r.k+') por '+(r.c??'?')+' pacote(s)?'))return;b.disabled=true;b.textContent='…';try{const a=r.np;await fetch(r.h,{credentials:'same-origin'});await S(300);Object.assign(r,L(await G(U(r.id,'snob'))));r.st=(a!=null&&r.np>a)?'✅ Recrutado':'⚠️ Confira';save();}catch(e){r.st='⚠️ Erro';}D();};E('s').onchange=D;async function lista(){A=[];try{const h=await G(U(game_data.village.id,'overview_villages&mode=prod&page=-1'));const d=P.parseFromString(h,'text/html');d.querySelectorAll('span.quickedit-vn[data-id]').forEach(s=>{const x=s.textContent.trim(),m=x.match(/(\d{1,3})\|(\d{1,3})/);A.push({id:s.dataset.id,n:x.replace(/\s*\(\d{1,3}\|\d{1,3}\).*$/,''),k:m?m[0]:'?'});});}catch(e){}if(!A.length){try{(await G('/map/village.txt')).split('\n').forEach(l=>{const p=l.split(',');if(p[4]==game_data.player.id)A.push({id:p[0],n:decodeURIComponent(p[1].replace(/\+/g,' ')),k:p[2]+'|'+p[3]});});}catch(e){}}A.forEach((v,i)=>v.i=i);}async function go(){if(run)return;let from=Math.max(1,parseInt(E('n').value)||1)-1;if(from>=A.length){T('Número maior que o total ('+A.length+').',1);return;}R=R.filter(r=>r.i<from);Z=0;run=1;E('g').disabled=true;E('z').disabled=false;D();for(let n=from;n<A.length&&!Z;n++){const v=A[n];pos=n;E('n').value=n+1;T('Lendo '+(n+1)+'/'+A.length+': '+v.n+' ('+v.k+')'); let h=null;try{h=await G(U(v.id,'snob'));  if(h&&BOT(h)){Z=1;pos=n;save();run=0;E('g').disabled=false;E('z').disabled=true;E('n').value=n+1;D();T('⏸ Captcha na nº '+(n+1)+'. Pausado.',1);return;}  R.push({...v,...L(h)});}catch(e){R.push({...v,c:null,bp:0,t:['erro: '+e.message],a:1,h:null});} pos=n+1;bar();save();if(n%5==4)D();await S((n+1)%100==0?5000:350);}run=0;E('g').disabled=false;E('z').disabled=true;D();if(pos>=A.length){E('n').value=1;const u=R.filter(r=>r.bp>0||r.c===1).length,s=R.filter(r=>r.a&&r.c===null).length;T('✅ Pronto: '+A.length+' aldeias, '+u+' com nobre a 1 pacote.'+(s?' ('+s+' sem custo lido — use 🔍)':''));save();}else{E('n').value=pos+1;T('⏸ Parado na nº '+(pos+1)+' de '+A.length+'. Clique ▶ para continuar.',1);}}E('g').onclick=go;E('z').onclick=()=>{Z=1;};E('r').onclick=async()=>{if(run)return;clr();R=[];pos=0;E('n').value=1;D();T('Buscando aldeias…');await lista();bar();if(!A.length){T('Não achei suas aldeias.',1);return;}go();};let sv=null;try{sv=JSON.parse(localStorage.getItem(KS)||'null');}catch(e){}if(sv&&sv.A&&sv.A.length&&Date.now()-sv.t<12*3600e3&&sv.n<sv.A.length){A=sv.A;R=sv.R||[];pos=sv.n;E('n').value=pos+1;bar();D();T('⏸ A última busca parou na nº '+(pos+1)+' de '+A.length+'. Clique ▶ para continuar (ou mude o número / 🔄 nova busca).',1);}else{if(sv&&sv.A&&sv.n>=sv.A.length&&Date.now()-sv.t<3600e3){A=sv.A;R=sv.R||[];pos=A.length;bar();D();T('Resultado da última busca (há '+Math.round((Date.now()-sv.t)/6e4)+' min). Use 🔄 para buscar de novo.');} else{T('Buscando aldeias…');await lista();bar();if(!A.length){T('Não achei suas aldeias.',1);return;}go();}}}
 try{
 if(gd.screen==='place'&&localStorage.getItem('jjpal_pend_'+gd.village.id)){jjMatarPaladino();return;}
 var ar=sessionStorage.getItem('JJ_SCRIPTS_AUTORUN');
 if(ar==='neon'&&gd.screen==='map'){sessionStorage.removeItem('JJ_SCRIPTS_AUTORUN');jjNeonMapa();return;}
+if(ar==='coletor'&&gd.screen==='map'){sessionStorage.removeItem('JJ_SCRIPTS_AUTORUN');jjColetor();return;}
 }catch(e){}
 
 var M=document.createElement('div');M.id='jjmob';
-M.innerHTML='<style>#jjmob{position:fixed;top:40px;left:50%;transform:translateX(-50%);z-index:99999;width:min(420px,94vw);background:#0d1117f2;color:#e6edf3;border:1px solid #3ff6;border-radius:14px;padding:12px;font:15px Verdana,sans-serif;box-sizing:border-box;box-shadow:0 8px 30px #000a}#jjmob .lg{text-align:center}#jjmob .lg img{height:64px;max-width:100%}#jjmob .tt{text-align:center;font-weight:bold;color:#3ff;margin:4px 0 10px;letter-spacing:1px}#jjmob button{display:block;width:100%;box-sizing:border-box;min-height:58px;margin:8px 0;background:#161b22;color:#e6edf3;border:1px solid #3ff6;border-radius:12px;font:bold 16px Verdana,sans-serif;text-align:left;padding:10px 14px}#jjmob button small{display:block;font:12px Verdana,sans-serif;color:#8b949e;margin-top:3px}#jjmob button.x{min-height:46px;text-align:center;border-color:#30363d;color:#8b949e}</style><div class="lg"><img src="'+LOGO+'" onerror="this.onerror=null;this.src=\''+LOGO2+'\'"></div><div class="tt">JJ MOBILE v1.0</div><button data-t="neon">⚡ Neon Mapa<small>Cores por grupo, sirene e mover aldeias</small></button><button data-t="pal">☠️ Matar Paladino<small>Paladino + escolta para a defesa</small></button><button data-t="n1p">👑 Nobre por 1 Pacote<small>Lista as aldeias e recruta com 1 toque</small></button><button class="x" data-t="x">✕ Fechar</button>';
+M.innerHTML='<style>#jjmob{max-height:92vh;overflow:auto;position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:99999;width:min(420px,94vw);background:#0d1117f2;color:#e6edf3;border:1px solid #3ff6;border-radius:14px;padding:12px;font:15px Verdana,sans-serif;box-sizing:border-box;box-shadow:0 8px 30px #000a}#jjmob .lg{text-align:center}#jjmob .lg img{height:64px;max-width:100%}#jjmob .tt{text-align:center;font-weight:bold;color:#3ff;margin:4px 0 10px;letter-spacing:1px}#jjmob button{display:block;width:100%;box-sizing:border-box;min-height:58px;margin:8px 0;background:#161b22;color:#e6edf3;border:1px solid #3ff6;border-radius:12px;font:bold 16px Verdana,sans-serif;text-align:left;padding:10px 14px}#jjmob button small{display:block;font:12px Verdana,sans-serif;color:#8b949e;margin-top:3px}#jjmob button.x{min-height:46px;text-align:center;border-color:#30363d;color:#8b949e}</style><div class="lg"><img src="'+LOGO+'" onerror="this.onerror=null;this.src=\''+LOGO2+'\'"></div><div class="tt">JJ MOBILE v1.4</div><button data-t="neon">⚡ Neon Mapa<small>Cores por grupo, sirene e mover aldeias</small></button><button data-t="pal">☠️ Matar Paladino<small>Paladino + escolta para a defesa</small></button><button data-t="n1p">👑 Nobre por 1 Pacote<small>Lista as aldeias e recruta com 1 toque</small></button><button data-t="col">📍 Coletor de Coordenadas<small>Toque rápido no mapa; arrastar não conta</small></button><button data-t="env">🚚 Enviar Recursos<small>Proporção de cunhagem; segure para enviar tudo</small></button><button data-t="cnt">📊 Contador de Tropas<small>Em casa, em trânsito, apoio e total</small></button><button class="x" data-t="x">✕ Fechar</button>';
 document.body.appendChild(M);
-M.querySelectorAll('button').forEach(function(b){b.onclick=function(){M.remove();var t=b.dataset.t;if(t==='neon')jjNeonMapa();else if(t==='pal')jjMatarPaladino();else if(t==='n1p')jjN1P();};});
+M.querySelectorAll('button').forEach(function(b){b.onclick=function(){M.remove();var t=b.dataset.t;if(t==='neon')jjNoMapa(jjNeonMapa);else if(t==='pal')jjMatarPaladino();else if(t==='col')jjNoMapa(jjColetor);else if(t==='env')jjEnviar();else if(t==='cnt')jjContador();else if(t==='n1p')jjN1P();};});
 
 })();

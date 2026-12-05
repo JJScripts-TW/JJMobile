@@ -1,4 +1,4 @@
-/* JJ Mobile v2.1 - Mapa JJ + Matar Paladino + Nobre por 1 Pacote + Enviar + Contador (versao para celular) */
+/* JJ Mobile v2.2 - Mapa JJ + Matar Paladino + Nobre por 1 Pacote + Enviar + Contador (versao para celular) */
 (function(){
 var gd=window.game_data;
 if(!gd){alert('Abra o JJ Mobile dentro do Tribal Wars.');return;}
@@ -88,6 +88,23 @@ Promise.all([get(0),loadGroups()]).then(function(rs){var doc=rs[0];
   document.getElementById('jjpgo').onclick=run;
 }).catch(function(e){body.textContent='Erro: '+e;});
 
+function srcUrl(id,q){return base.replace(/village=\d+/,'village='+id)+q;}
+async function sendNow(src,x,y,spy,li){
+var h=gd.csrf||'',pl=function(o){var b=new URLSearchParams();Object.keys(o).forEach(function(k){b.append(k,o[k]);});return b.toString();};
+var f={template_id:'',source_village:src,x:x,y:y,target_type:'coord',attack:'Atacar',knight:1,h:h};
+if(spy>0)f.spy=spy;if(li>0)f.light=li;
+var H={'Content-Type':'application/x-www-form-urlencoded','TribalWars-Ajax':'1'};
+var r1=await fetch(srcUrl(src,'place&try=confirm'),{method:'POST',credentials:'include',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:pl(f)});
+var t1=await r1.text(),d=new DOMParser().parseFromString(t1,'text/html'),fm=d.querySelector('#command-data-form')||d.querySelector('form[action*="action=command"]');
+if(!fm){var er=d.querySelector('.error_box,.error');throw Error(er?er.textContent.trim().replace(/\s+/g,' ').slice(0,120):(/captcha|bot/i.test(t1)?'Captcha: confirme na praça uma vez':'Não abriu a confirmação do comando'));}
+var o={};fm.querySelectorAll('input[name],select[name]').forEach(function(i){var ty=(i.getAttribute('type')||'').toLowerCase();if(ty==='submit'||ty==='button')return;if((ty==='checkbox'||ty==='radio')&&!i.checked)return;o[i.getAttribute('name')]=i.value;});
+if(!o.h)o.h=h;o.attack='true';
+var act=fm.getAttribute('action')||('/game.php?village='+src+'&screen=place&action=command');
+var r2=await fetch(act,{method:'POST',credentials:'include',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:pl(o)});
+var t2=await r2.text();
+if(/command-data-form/.test(t2)&&!/info_command|screen=overview|commands/i.test(r2.url||''))throw Error('O jogo não confirmou o envio');
+return true;
+}
 function run(){
   var g=document.getElementById('jjpg').value,cs=+document.getElementById('jjps').value||0,cl=document.getElementById('jjpl').checked?1:0,mn=+document.getElementById('jjpm').value||0;
   ls('def',g);ls('spy',cs);ls('light',cl);ls('min',mn);
@@ -111,9 +128,19 @@ function run(){
       if(!best){h+='<div style="color:#f88">Sem aldeia de defesa valida</div></div>';return;}
       var href=base.replace(/village=\d+/,'village='+v.id)+'place&target='+best.id;
       h+='<div>&rarr; '+esc(best.name)+'<br><small>'+best.x+'|'+best.y+' &middot; '+bd.toFixed(1)+' campos &middot; def '+best.dp+'</small><br><small>Envia: paladino'+(spy?' + '+spy+' expl.':'')+(li?' + '+li+' CL':'')+(low?' <span style="color:#f88">(abaixo do minimo)</span>':'')+'</small></div>'+
+        '<button class="jb jjsn" style="background:#b8261a" data-s="'+v.id+'" data-x="'+best.x+'" data-y="'+best.y+'" data-spy="'+spy+'" data-l="'+li+'">&#9876; Enviar agora</button><div class="jjst" style="min-height:16px;margin:4px 0"></div>'+
         '<button class="jb jjpo" data-h="'+esc(href)+'" data-s="'+v.id+'" data-x="'+best.x+'" data-y="'+best.y+'" data-spy="'+spy+'" data-l="'+li+'">Abrir praça &rsaquo;</button></div>';
     });
-    res.innerHTML=h+'<p class="lb">Ao abrir a praça, toque no atalho do JJ de novo: ele preenche sozinho. O envio é sempre manual (você toca em Atacar e Confirmar).</p>';
+    res.innerHTML=(res.querySelector?'':'')+'<button class="jb" id="jjsall" style="background:#b8261a">&#9876; Enviar TODOS (1 por segundo)</button><div id="jjsallst" class="lb"></div>'+h+'<p class="lb">Ao abrir a praça, toque no atalho do JJ de novo: ele preenche sozinho. "Enviar agora" manda o comando direto daqui, sem sair da praça. "Abrir praça" é o jeito manual.</p>';
+    var busyS=false;
+    async function one(b){var st=b.parentNode.querySelector('.jjst');if(b.dataset.done)return true;b.disabled=true;st.style.color='#ccc';st.textContent='Enviando...';
+      try{await sendNow(b.dataset.s,+b.dataset.x,+b.dataset.y,+b.dataset.spy,+b.dataset.l);b.dataset.done='1';st.style.color='#7ee787';st.textContent='✔ Enviado';b.textContent='✔ Enviado';return true;}
+      catch(e){b.disabled=false;st.style.color='#f88';st.textContent='✖ '+e.message;return false;}}
+    res.querySelectorAll('.jjsn').forEach(function(b){b.onclick=function(){if(busyS)return;busyS=true;one(b).then(function(){busyS=false;});};});
+    var ba=document.getElementById('jjsall');
+    ba.onclick=async function(){if(busyS)return;busyS=true;var bs=[].slice.call(res.querySelectorAll('.jjsn')).filter(function(b){return !b.dataset.done;}),ok=0,st=document.getElementById('jjsallst');
+      for(var i=0;i<bs.length;i++){st.textContent='Enviando '+(i+1)+'/'+bs.length+'...';var r=await one(bs[i]);if(r)ok++;else{st.textContent='Parou no erro. Enviados: '+ok;busyS=false;return;}await wait(1000);}
+      st.textContent='Pronto: '+ok+' enviado(s).';busyS=false;};
     res.querySelectorAll('.jjpo').forEach(function(a){a.onclick=function(){
       ls('pend_'+a.dataset.s,{x:+a.dataset.x,y:+a.dataset.y,spy:+a.dataset.spy,light:+a.dataset.l});
       location.href=a.dataset.h;
@@ -780,7 +807,7 @@ var ar=sessionStorage.getItem('JJ_SCRIPTS_AUTORUN');
 }catch(e){}
 
 var M=document.createElement('div');M.id='jjmob';
-M.innerHTML='<style>#jjmob{max-height:92vh;overflow:auto;position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:99999;width:min(420px,94vw);background:#0d1117f2;color:#e6edf3;border:1px solid #3ff6;border-radius:14px;padding:12px;font:15px Verdana,sans-serif;box-sizing:border-box;box-shadow:0 8px 30px #000a}#jjmob .lg{text-align:center}#jjmob .lg img{height:64px;max-width:100%}#jjmob .tt{text-align:center;font-weight:bold;color:#3ff;margin:4px 0 10px;letter-spacing:1px}#jjmob button{display:block;width:100%;box-sizing:border-box;min-height:58px;margin:8px 0;background:#161b22;color:#e6edf3;border:1px solid #3ff6;border-radius:12px;font:bold 16px Verdana,sans-serif;text-align:left;padding:10px 14px}#jjmob button small{display:block;font:12px Verdana,sans-serif;color:#8b949e;margin-top:3px}#jjmob button.x{min-height:46px;text-align:center;border-color:#30363d;color:#8b949e}</style><div class="lg"><img src="'+LOGO+'" onerror="this.onerror=null;this.src=\''+LOGO2+'\'"></div><div class="tt">JJ MOBILE v2.1</div><button data-t="mapa">🗺️ Mapa JJ<small>Cores por grupo, sirene, mover aldeias e coletar coordenadas</small></button><button data-t="pal">☠️ Matar Paladino<small>Paladino + escolta para a defesa</small></button><button data-t="n1p">👑 Nobre por 1 Pacote<small>Lista as aldeias e recruta com 1 toque</small></button><button data-t="env">🚚 Enviar Recursos<small>Proporção de cunhagem; segure para enviar tudo</small></button><button data-t="cnt">📊 Contador de Tropas<small>Em casa, em trânsito, apoio e total</small></button><button class="x" data-t="x">✕ Fechar</button>';
+M.innerHTML='<style>#jjmob{max-height:92vh;overflow:auto;position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:99999;width:min(420px,94vw);background:#0d1117f2;color:#e6edf3;border:1px solid #3ff6;border-radius:14px;padding:12px;font:15px Verdana,sans-serif;box-sizing:border-box;box-shadow:0 8px 30px #000a}#jjmob .lg{text-align:center}#jjmob .lg img{height:64px;max-width:100%}#jjmob .tt{text-align:center;font-weight:bold;color:#3ff;margin:4px 0 10px;letter-spacing:1px}#jjmob button{display:block;width:100%;box-sizing:border-box;min-height:58px;margin:8px 0;background:#161b22;color:#e6edf3;border:1px solid #3ff6;border-radius:12px;font:bold 16px Verdana,sans-serif;text-align:left;padding:10px 14px}#jjmob button small{display:block;font:12px Verdana,sans-serif;color:#8b949e;margin-top:3px}#jjmob button.x{min-height:46px;text-align:center;border-color:#30363d;color:#8b949e}</style><div class="lg"><img src="'+LOGO+'" onerror="this.onerror=null;this.src=\''+LOGO2+'\'"></div><div class="tt">JJ MOBILE v2.2</div><button data-t="mapa">🗺️ Mapa JJ<small>Cores por grupo, sirene, mover aldeias e coletar coordenadas</small></button><button data-t="pal">☠️ Matar Paladino<small>Paladino + escolta para a defesa</small></button><button data-t="n1p">👑 Nobre por 1 Pacote<small>Lista as aldeias e recruta com 1 toque</small></button><button data-t="env">🚚 Enviar Recursos<small>Proporção de cunhagem; segure para enviar tudo</small></button><button data-t="cnt">📊 Contador de Tropas<small>Em casa, em trânsito, apoio e total</small></button><button class="x" data-t="x">✕ Fechar</button>';
 document.body.appendChild(M);
 M.querySelectorAll('button').forEach(function(b){b.onclick=function(){M.remove();var t=b.dataset.t;if(t==='mapa')jjMapaJJ();else if(t==='pal')jjMatarPaladino();else if(t==='env')jjEnviar();else if(t==='cnt')jjContador();else if(t==='n1p')jjN1P();};});
 

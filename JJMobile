@@ -1,4 +1,4 @@
-/* JJ Mobile v2.0 - Mapa JJ + Matar Paladino + Nobre por 1 Pacote + Enviar + Contador (versao para celular) */
+/* JJ Mobile v2.1 - Mapa JJ + Matar Paladino + Nobre por 1 Pacote + Enviar + Contador (versao para celular) */
 (function(){
 var gd=window.game_data;
 if(!gd){alert('Abra o JJ Mobile dentro do Tribal Wars.');return;}
@@ -54,10 +54,7 @@ function parseGroups(doc){
 }
 function parseUnits(doc){
   var t=doc.querySelector('#units_table');if(!t)return null;
-  var units=[];
-  t.querySelectorAll('thead img, tr:first-child img').forEach(function(im){
-    var m=(im.getAttribute('src')||'').match(/unit_(\w+)\.(png|webp|gif)/);if(m&&units.indexOf(m[1])<0)units.push(m[1]);
-  });
+  var units=null;
   var vs={},lastId=null;
   t.querySelectorAll('tr').forEach(function(tr){
     var link=tr.querySelector('[data-id]')||tr.querySelector('a[href*="village="]');
@@ -68,18 +65,20 @@ function parseUnits(doc){
       if(id&&c){lastId=id;if(!vs[id])vs[id]={id:id,name:(tr.querySelector('.quickedit-label')||link).textContent.trim(),x:+c[1],y:+c[2],u:{}};}
     }
     var cells=tr.querySelectorAll('td.unit-item');
+    if(cells.length>=10&&!units)units=jjUnitOrder(t,cells.length);
     if(cells.length&&lastId&&!Object.keys(vs[lastId].u).length){
-      cells.forEach(function(td,i){if(units[i])vs[lastId].u[units[i]]=parseInt(td.textContent.replace(/\D/g,''))||0;});
+      cells.forEach(function(td,i){if(units&&units[i])vs[lastId].u[units[i]]=parseInt(td.textContent.replace(/\D/g,''))||0;});
     }
   });
   return vs;
 }
 
 var groups=[],all={};
-get(0).then(function(doc){
-  groups=parseGroups(doc);all=parseUnits(doc);
+function loadGroups(){return fetch(base+'groups&mode=overview&ajax=load_group_menu',{credentials:'include'}).then(function(r){return r.text();}).then(function(t){var j=JSON.parse(t);return (j.result||[]).filter(function(x){return +x.group_id>0&&x.type!='separator'&&!/^(ofensiva|defensiva|ataque a caminho|cont[eé]m nobre)$/i.test(String(x.name));}).map(function(x){return{id:String(x.group_id),name:String(x.name)};});}).catch(function(){return null;});}
+Promise.all([get(0),loadGroups()]).then(function(rs){var doc=rs[0];
+  groups=rs[1]&&rs[1].length?rs[1]:parseGroups(doc);all=parseUnits(doc);
   if(!all){body.innerHTML='Nao consegui ler a tabela de tropas (visualizacao "Tropas"). Verifique se tem Conta Premium.';return;}
-  var dg=lg('def','');
+  var dg=lg('def','');if(!groups.some(function(g){return g.id===dg;})){var gd0=groups.filter(function(g){return /def/i.test(g.name);})[0];dg=gd0?gd0.id:(groups[0]?groups[0].id:'');}
   var opt=groups.map(function(g){return '<option value="'+g.id+'"'+(g.id===dg?' selected':'')+'>'+esc(g.name)+'</option>';}).join('');
   body.innerHTML='<div class="lb">Grupo de DEFESA</div><select id="jjpg">'+opt+'</select>'+
    '<div class="lb">Exploradores</div><input id="jjps" type="number" min="0" value="'+lg('spy',50)+'">'+
@@ -781,7 +780,7 @@ var ar=sessionStorage.getItem('JJ_SCRIPTS_AUTORUN');
 }catch(e){}
 
 var M=document.createElement('div');M.id='jjmob';
-M.innerHTML='<style>#jjmob{max-height:92vh;overflow:auto;position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:99999;width:min(420px,94vw);background:#0d1117f2;color:#e6edf3;border:1px solid #3ff6;border-radius:14px;padding:12px;font:15px Verdana,sans-serif;box-sizing:border-box;box-shadow:0 8px 30px #000a}#jjmob .lg{text-align:center}#jjmob .lg img{height:64px;max-width:100%}#jjmob .tt{text-align:center;font-weight:bold;color:#3ff;margin:4px 0 10px;letter-spacing:1px}#jjmob button{display:block;width:100%;box-sizing:border-box;min-height:58px;margin:8px 0;background:#161b22;color:#e6edf3;border:1px solid #3ff6;border-radius:12px;font:bold 16px Verdana,sans-serif;text-align:left;padding:10px 14px}#jjmob button small{display:block;font:12px Verdana,sans-serif;color:#8b949e;margin-top:3px}#jjmob button.x{min-height:46px;text-align:center;border-color:#30363d;color:#8b949e}</style><div class="lg"><img src="'+LOGO+'" onerror="this.onerror=null;this.src=\''+LOGO2+'\'"></div><div class="tt">JJ MOBILE v2.0</div><button data-t="mapa">🗺️ Mapa JJ<small>Cores por grupo, sirene, mover aldeias e coletar coordenadas</small></button><button data-t="pal">☠️ Matar Paladino<small>Paladino + escolta para a defesa</small></button><button data-t="n1p">👑 Nobre por 1 Pacote<small>Lista as aldeias e recruta com 1 toque</small></button><button data-t="env">🚚 Enviar Recursos<small>Proporção de cunhagem; segure para enviar tudo</small></button><button data-t="cnt">📊 Contador de Tropas<small>Em casa, em trânsito, apoio e total</small></button><button class="x" data-t="x">✕ Fechar</button>';
+M.innerHTML='<style>#jjmob{max-height:92vh;overflow:auto;position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:99999;width:min(420px,94vw);background:#0d1117f2;color:#e6edf3;border:1px solid #3ff6;border-radius:14px;padding:12px;font:15px Verdana,sans-serif;box-sizing:border-box;box-shadow:0 8px 30px #000a}#jjmob .lg{text-align:center}#jjmob .lg img{height:64px;max-width:100%}#jjmob .tt{text-align:center;font-weight:bold;color:#3ff;margin:4px 0 10px;letter-spacing:1px}#jjmob button{display:block;width:100%;box-sizing:border-box;min-height:58px;margin:8px 0;background:#161b22;color:#e6edf3;border:1px solid #3ff6;border-radius:12px;font:bold 16px Verdana,sans-serif;text-align:left;padding:10px 14px}#jjmob button small{display:block;font:12px Verdana,sans-serif;color:#8b949e;margin-top:3px}#jjmob button.x{min-height:46px;text-align:center;border-color:#30363d;color:#8b949e}</style><div class="lg"><img src="'+LOGO+'" onerror="this.onerror=null;this.src=\''+LOGO2+'\'"></div><div class="tt">JJ MOBILE v2.1</div><button data-t="mapa">🗺️ Mapa JJ<small>Cores por grupo, sirene, mover aldeias e coletar coordenadas</small></button><button data-t="pal">☠️ Matar Paladino<small>Paladino + escolta para a defesa</small></button><button data-t="n1p">👑 Nobre por 1 Pacote<small>Lista as aldeias e recruta com 1 toque</small></button><button data-t="env">🚚 Enviar Recursos<small>Proporção de cunhagem; segure para enviar tudo</small></button><button data-t="cnt">📊 Contador de Tropas<small>Em casa, em trânsito, apoio e total</small></button><button class="x" data-t="x">✕ Fechar</button>';
 document.body.appendChild(M);
 M.querySelectorAll('button').forEach(function(b){b.onclick=function(){M.remove();var t=b.dataset.t;if(t==='mapa')jjMapaJJ();else if(t==='pal')jjMatarPaladino();else if(t==='env')jjEnviar();else if(t==='cnt')jjContador();else if(t==='n1p')jjN1P();};});
 

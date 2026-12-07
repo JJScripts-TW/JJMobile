@@ -1,4 +1,4 @@
-/* JJ Mobile v3.5 - Mapa JJ + Matar Paladino + Nobre por 1 Pacote + Enviar + Contador (versao para celular) */
+/* JJ Mobile v3.6 - Mapa JJ + Matar Paladino + Nobre por 1 Pacote + Enviar + Contador (versao para celular) */
 (function(){
 var gd=window.game_data;
 if(!gd){alert('Abra o JJ Mobile dentro do Tribal Wars.');return;}
@@ -1154,7 +1154,9 @@ var t=await r.text();if(/bot_check|captcha/i.test(t.slice(0,200000)))throw Error
 }
 async function run(){
 var list=selEnts();if(!list.length||busy)return;
-if(!confirm((cfg.mode==='out'?'Retirar ':'Devolver ')+list.length+' apoio(s)?'))return;
+if(!form){msg='<span class="er">Não achei o formulário de retirada do jogo. Toque em 🔧 Copiar diagnóstico e me mande.</span>';draw();return;}
+if(!window.__jjfc||Date.now()-window.__jjfc>8000){window.__jjfc=Date.now();msg='<b>Toque em Retirar de novo em até 8 s para confirmar ('+list.length+' apoios).</b>';var m0=P.querySelector('#jjf-msg');if(m0)m0.innerHTML=msg;var bb=P.querySelector('[data-a=go]');if(bb)bb.textContent='⚠ CONFIRMAR: '+list.length+' apoios';return;}
+window.__jjfc=0;
 busy=true;stop=false;jjLock(1);var ok=0,BS=40,vals={};list.forEach(function(e){vals[e.cb.v]=1;});
 for(var i=0;i<list.length;i+=BS){
 if(stop)break;var t0=Date.now();msg='Enviando... '+Math.min(i+BS,list.length)+'/'+list.length;var st=P.querySelector('#jjf-msg');if(st)st.innerHTML=msg;
@@ -1165,6 +1167,25 @@ await sleep(Math.max(0,1000/Math.max(.2,+cfg.rate||1)-(Date.now()-t0)));
 busy=false;jjLock(0);
 try{await load();var left=data?data.ents.filter(function(e){return e.cb&&vals[e.cb.v];}).length:'?';msg='Pedi '+ok+' de '+list.length+'. Ainda restam na lista: '+left+(left===0?' ✔ tudo confirmado.':'. Se sobrou, confira no jogo.');}catch(e){}
 draw();
+}
+async function probe(){
+function cl(x,n){x=String(x||'').replace(/\s+/g,' ').replace(/style="[^"]*"/g,'');return x.length>n?x.slice(0,n)+'...':x;}
+var out='';
+try{
+var e=data&&data.ents&&data.ents[0];
+var pages=['place&mode=units','place&mode=units&display=support','overview_villages&mode=units&type=away'];
+for(var i=0;i<pages.length;i++){
+var h=await getText('/game.php?village='+(e?e.host.id:game_data.village.id)+'&screen='+pages[i]);
+var d=new DOMParser().parseFromString(h,'text/html');
+out+='\n=== '+pages[i]+' (tam '+h.length+') ===\n';
+var fs=[];d.querySelectorAll('form').forEach(function(f){fs.push(cl(f.getAttribute('action'),160)+' | inputs: '+Array.prototype.map.call(f.querySelectorAll('input[name]'),function(x){return x.getAttribute('name')+(x.type==='hidden'?'='+cl(x.value,12):'');}).slice(0,12).join(','));});
+out+='FORMS: '+fs.join(' ## ')+'\n';
+var ls=[];d.querySelectorAll('a[href*="command_back"],a[href*="recall"],a[href*="support"],a[href*="units_back"],a[href*="mode=units"]').forEach(function(a){ls.push(cl(a.getAttribute('href'),150)+' ['+cl(a.textContent,20)+']');});
+out+='LINKS: '+ls.slice(0,14).join(' ## ')+'\n';
+var t=d.querySelector('#content_value')||d.body;out+='TEXTO: '+cl(t.textContent,700)+'\n';
+}
+}catch(er){out+='ERRO '+er.message;}
+jjDiag('filtro | sondagem retirada parcial','',out);
 }
 async function fullDiag(){
 function cl(x,n){x=String(x||'').replace(/\s+/g,' ').replace(/style="[^"]*"/g,'');return x.length>n?x.slice(0,n)+'...':x;}
@@ -1180,7 +1201,7 @@ if(cfg.mode==='out')h+='<label class="o"><input type="checkbox" id="jjf-own"'+(c
 else h+='<div class="g3" style="margin-top:6px"><button data-w="others" class="'+(cfg.who==='others'?'on':'')+'">De outros</button><button data-w="mine" class="'+(cfg.who==='mine'?'on':'')+'">Minhas</button><button data-w="all" class="'+(cfg.who==='all'?'on':'')+'">Todos</button></div>';
 h+='<div class="g"><div><div class="h">Buscar (nick ou coordenada)</div><input type="text" id="jjf-q" value="'+esc(q)+'" placeholder="ex: Fulano, 500|500"></div><div><div class="h">Mín. de tropas</div><input type="number" id="jjf-m" value="'+cfg.min+'"></div></div>';
 h+='<div id="jjf-dyn"></div>';
-h+='<button data-a="dg" style="width:100%;margin-top:8px;min-height:38px;font-size:12px">🔧 Copiar diagnóstico</button>';
+h+='<button data-a="dg" style="width:100%;margin-top:8px;min-height:38px;font-size:12px">🔧 Copiar diagnóstico</button><button data-a="pp" style="width:100%;margin-top:6px;min-height:38px;font-size:12px">🔬 Sondar retirada por tipo de tropa</button>';
 }else if(loaded!==cfg.mode&&!msg)h+='<button class="go" data-a="load">📥 Ler a lista</button>';
 var sc=P.scrollTop;P.innerHTML=h;P.scrollTop=sc;
 refresh();
@@ -1194,6 +1215,7 @@ var a=t.dataset.a;
 if(a==='x'){stop=true;P.remove();}
 else if(a==='load')load();
 else if(a==='dg')fullDiag();
+else if(a==='pp')probe();
 else if(a==='stop')stop=true;
 else if(a==='go')run();
 else if(a==='all'||a==='none'){var g=groups();g.forEach(function(x){if(cfg.mode==='out')sel[x.key]=a==='all';else x.subs.forEach(function(s){sel[s.key]=a==='all';});});refresh();}
@@ -1641,7 +1663,7 @@ var ar=sessionStorage.getItem('JJ_SCRIPTS_AUTORUN');
 }catch(e){}
 
 var M=document.createElement('div');M.id='jjmob';
-M.innerHTML='<style>#jjmob{max-height:92vh;overflow:auto;position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:99999;width:min(420px,94vw);background:#0d1117f2;color:#e6edf3;border:1px solid #3ff6;border-radius:14px;padding:12px;font:15px Verdana,sans-serif;box-sizing:border-box;box-shadow:0 8px 30px #000a}#jjmob .lg{text-align:center}#jjmob .lg img{height:64px;max-width:100%}#jjmob .tt{text-align:center;font-weight:bold;color:#3ff;margin:4px 0 10px;letter-spacing:1px}#jjmob button{display:block;width:100%;box-sizing:border-box;min-height:58px;margin:8px 0;background:#161b22;color:#e6edf3;border:1px solid #3ff6;border-radius:12px;font:bold 16px Verdana,sans-serif;text-align:left;padding:10px 14px}#jjmob button small{display:block;font:12px Verdana,sans-serif;color:#8b949e;margin-top:3px}#jjmob button.x{min-height:46px;text-align:center;border-color:#30363d;color:#8b949e}</style><div class="lg"><img src="'+LOGO+'" onerror="this.onerror=null;this.src=\''+LOGO2+'\'"></div><div class="tt">JJ MOBILE v3.5</div><button data-t="mapa">🗺️ Mapa JJ<small>Cores por grupo, sirene, mover aldeias e coletar coordenadas</small></button><button data-t="pal">☠️ Matar Paladino<small>Paladino + escolta para a defesa</small></button><button data-t="n1p">👑 Nobre por 1 Pacote<small>Lista as aldeias e recruta com 1 toque</small></button><button data-t="env">🚚 Enviar Recursos<small>Proporção de cunhagem; segure para enviar tudo</small></button><button data-t="apo">🛡️ Apoio em Massa<small>Divide tropas totais entre as aldeias do grupo</small></button><button data-t="bal">⚖️ Balanceador de Recursos<small>Equilibra madeira, argila e ferro entre suas aldeias</small></button><button data-t="fil">🔎 Filtro de Apoio<small>Retirar tropas fora ou devolver apoios, com filtro</small></button><button data-t="cole">🧺 Coleta em Massa<small>Divide as tropas entre as 4 coletas de cada aldeia</small></button><button data-t="enc">📦 Encher Armazéns<small>Manda recursos para um grupo até o armazém ficar cheio</small></button><button data-t="cnt">📊 Contador de Tropas<small>Em casa, em trânsito, apoio e total</small></button><button class="x" data-t="x">✕ Fechar</button>';
+M.innerHTML='<style>#jjmob{max-height:92vh;overflow:auto;position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:99999;width:min(420px,94vw);background:#0d1117f2;color:#e6edf3;border:1px solid #3ff6;border-radius:14px;padding:12px;font:15px Verdana,sans-serif;box-sizing:border-box;box-shadow:0 8px 30px #000a}#jjmob .lg{text-align:center}#jjmob .lg img{height:64px;max-width:100%}#jjmob .tt{text-align:center;font-weight:bold;color:#3ff;margin:4px 0 10px;letter-spacing:1px}#jjmob button{display:block;width:100%;box-sizing:border-box;min-height:58px;margin:8px 0;background:#161b22;color:#e6edf3;border:1px solid #3ff6;border-radius:12px;font:bold 16px Verdana,sans-serif;text-align:left;padding:10px 14px}#jjmob button small{display:block;font:12px Verdana,sans-serif;color:#8b949e;margin-top:3px}#jjmob button.x{min-height:46px;text-align:center;border-color:#30363d;color:#8b949e}</style><div class="lg"><img src="'+LOGO+'" onerror="this.onerror=null;this.src=\''+LOGO2+'\'"></div><div class="tt">JJ MOBILE v3.6</div><button data-t="mapa">🗺️ Mapa JJ<small>Cores por grupo, sirene, mover aldeias e coletar coordenadas</small></button><button data-t="pal">☠️ Matar Paladino<small>Paladino + escolta para a defesa</small></button><button data-t="n1p">👑 Nobre por 1 Pacote<small>Lista as aldeias e recruta com 1 toque</small></button><button data-t="env">🚚 Enviar Recursos<small>Proporção de cunhagem; segure para enviar tudo</small></button><button data-t="apo">🛡️ Apoio em Massa<small>Divide tropas totais entre as aldeias do grupo</small></button><button data-t="bal">⚖️ Balanceador de Recursos<small>Equilibra madeira, argila e ferro entre suas aldeias</small></button><button data-t="fil">🔎 Filtro de Apoio<small>Retirar tropas fora ou devolver apoios, com filtro</small></button><button data-t="cole">🧺 Coleta em Massa<small>Divide as tropas entre as 4 coletas de cada aldeia</small></button><button data-t="enc">📦 Encher Armazéns<small>Manda recursos para um grupo até o armazém ficar cheio</small></button><button data-t="cnt">📊 Contador de Tropas<small>Em casa, em trânsito, apoio e total</small></button><button class="x" data-t="x">✕ Fechar</button>';
 document.body.appendChild(M);
 M.querySelectorAll('button').forEach(function(b){b.onclick=function(){M.remove();var t=b.dataset.t;if(t==='mapa')jjMapaJJ();else if(t==='pal')jjMatarPaladino();else if(t==='env')jjEnviar();else if(t==='apo')jjApoio();else if(t==='bal')jjBalanceador();else if(t==='fil')jjFiltroApoio();else if(t==='cole')jjColeta();else if(t==='enc')jjEncher();else if(t==='cnt')jjContador();else if(t==='n1p')jjN1P();};});
 

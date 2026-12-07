@@ -1,4 +1,4 @@
-/* JJ Mobile v2.6 - Mapa JJ + Matar Paladino + Nobre por 1 Pacote + Enviar + Contador (versao para celular) */
+/* JJ Mobile v3.1 - Mapa JJ + Matar Paladino + Nobre por 1 Pacote + Enviar + Contador (versao para celular) */
 (function(){
 var gd=window.game_data;
 if(!gd){alert('Abra o JJ Mobile dentro do Tribal Wars.');return;}
@@ -135,14 +135,15 @@ function run(){
     });
     res.innerHTML=(res.querySelector?'':'')+'<button class="jb" id="jjsall" style="background:#b8261a">&#9876; Enviar TODOS (1 a cada 1,5 s)</button><div id="jjsallst" class="lb"></div>'+h+'<p class="lb">Ao abrir a praça, toque no atalho do JJ de novo: ele preenche sozinho. "Enviar agora" manda o comando direto daqui, sem sair da praça. "Abrir praça" é o jeito manual.</p>';
     var busyS=false;
-    async function one(b){var st=b.parentNode.querySelector('.jjst');if(b.dataset.done)return true;b.disabled=true;b.dataset.done='1';st.style.color='#ccc';st.textContent='Enviando...';
+    async function one(b){jjLock(1);try{return await one0(b);}finally{jjLock(0);}}
+    async function one0(b){var st=b.parentNode.querySelector('.jjst');if(b.dataset.done)return true;b.disabled=true;b.dataset.done='1';st.style.color='#ccc';st.textContent='Enviando...';
       try{await sendNow(b.dataset.s,+b.dataset.x,+b.dataset.y,+b.dataset.spy,+b.dataset.l);b.dataset.done='1';st.style.color='#7ee787';st.textContent='✔ Enviado';b.textContent='✔ Enviado';return true;}
       catch(e){st.style.color='#f88';if(e.pre){b.disabled=false;b.dataset.done='';st.textContent='✖ '+e.message+' (nada foi enviado, pode tentar de novo)';}else st.textContent='✖ '+e.message+' · confira em Comandos antes de tentar de novo';return false;}}
     res.querySelectorAll('.jjsn').forEach(function(b){b.onclick=function(){if(busyS)return;busyS=true;one(b).then(function(){busyS=false;});};});
     var ba=document.getElementById('jjsall');
-    ba.onclick=async function(){if(busyS)return;busyS=true;var bs=[].slice.call(res.querySelectorAll('.jjsn')).filter(function(b){return !b.dataset.done;}),ok=0,st=document.getElementById('jjsallst');
-      for(var i=0;i<bs.length;i++){st.textContent='Enviando '+(i+1)+'/'+bs.length+'...';var r=await one(bs[i]);if(r)ok++;else{st.textContent='Parou no erro. Enviados: '+ok;busyS=false;return;}await wait(1500);}
-      st.textContent='Pronto: '+ok+' enviado(s).';busyS=false;};
+    ba.onclick=async function(){if(busyS)return;busyS=true;jjLock(1);var bs=[].slice.call(res.querySelectorAll('.jjsn')).filter(function(b){return !b.dataset.done;}),ok=0,st=document.getElementById('jjsallst');
+      for(var i=0;i<bs.length;i++){st.textContent='Enviando '+(i+1)+'/'+bs.length+'...';var r=await one(bs[i]);if(r)ok++;else{st.textContent='Parou no erro. Enviados: '+ok;busyS=false;jjLock(0);return;}await wait(1500);}
+      st.textContent='Pronto: '+ok+' enviado(s).';busyS=false;jjLock(0);};
     res.querySelectorAll('.jjpo').forEach(function(a){a.onclick=function(){
       ls('pend_'+a.dataset.s,{x:+a.dataset.x,y:+a.dataset.y,spy:+a.dataset.spy,light:+a.dataset.l});
       location.href=a.dataset.h;
@@ -824,7 +825,7 @@ if(e2&&e2.textContent.trim())throw Error(e2.textContent.trim().replace(/\s+/g,' 
 return true;
 }
 async function runAll(){
-var dt=dest();if(!dt||running)return;running=true;stop=false;
+var dt=dest();if(!dt||running)return;running=true;stop=false;jjLock(1);
 var gap=Math.max(120,1000/Math.max(.5,Math.min(8,+cfg.rate||2)));
 for(var i=0;i<plan.length;i++){
 if(stop)break;var p=plan[i];if(p.st==='ok'||p.st==='?')continue;
@@ -833,7 +834,7 @@ try{await sendOne(p,dt);p.st='ok';}
 catch(e){if(e.pre){p.st='err:'+e.message;}else{p.st='?:'+e.message;}draw();stop=true;break;}
 draw();var el=Date.now()-t0;await wait(Math.max(0,gap-el));
 }
-running=false;draw();
+running=false;jjLock(0);draw();
 }
 function readNeed(){P.querySelectorAll('input[data-u]').forEach(function(i){cfg.need[i.dataset.u]=Math.max(0,parseInt(i.value.replace(/\D/g,''),10)||0);});
 var d=P.querySelector('#jja-d');if(d)cfg.dest=d.value;var k=P.querySelector('#jja-k');if(k)cfg.keep=+k.value||0;var m=P.querySelector('#jja-m');if(m)cfg.minTot=+m.value||1;var r=P.querySelector('#jja-r');if(r)cfg.rate=+r.value||2;var dl=P.querySelector('#jja-dl');if(dl)cfg.dl=dl.value;var mg=P.querySelector('#jja-mg');if(mg)cfg.margin=Math.max(0,+mg.value||0);var od=P.querySelector('#jja-o');if(od)cfg.order=od.value;save();}
@@ -882,6 +883,571 @@ var bb=P.querySelector('#jja-b');if(bb)bb.onclick=function(){if(running)return;s
 }
 draw();
 loadGroups().then(function(){if(step===1)draw();});
+}
+
+function jjBalanceador(){
+if(typeof game_data==='undefined'){alert('Abra no Tribal Wars');return;}
+var D=document,KS='jjbal_'+game_data.world;
+var old=D.getElementById('jjbal');if(old)old.remove();
+var cfg={group:0,reserve:0,factor:1,clusters:1,maxd:0,min:500,rate:4,mcap:1000};
+try{Object.assign(cfg,JSON.parse(localStorage.getItem(KS)||'{}'));}catch(e){}
+function save(){try{localStorage.setItem(KS,JSON.stringify(cfg));}catch(e){}}
+function sleep(ms){return new Promise(function(r){setTimeout(r,ms);});}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+function num(t){return parseInt(String(t).replace(/\D/g,''),10)||0;}
+function fmt(n){return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g,'.');}
+var base=game_data.link_base_pure,RS=['wood','stone','iron'],RN=['Madeira','Argila','Ferro'];
+var groups=[],vills=[],byId={},targets=[],sum=null,msg='',busy=false,stop=false,lastHtml='',open={},calc=false;
+var P=D.createElement('div');P.id='jjbal';D.body.appendChild(P);
+var css='<style>#jjbal{position:fixed;top:30px;left:50%;transform:translateX(-50%);z-index:99999;width:min(480px,98vw);max-height:92vh;overflow:auto;background:#0d1117f2;color:#e6edf3;border:1px solid #a371f766;border-radius:12px;font:14px Verdana,sans-serif;padding:10px;box-sizing:border-box}#jjbal .t{display:flex;justify-content:space-between;align-items:center;font-weight:bold;color:#a371f7;font-size:15px}#jjbal .h{color:#8b949e;font-size:12px;margin-top:6px}#jjbal input,#jjbal select{width:100%;box-sizing:border-box;min-height:44px;background:#161b22;color:#e6edf3;border:1px solid #30363d;border-radius:8px;font:15px Verdana,sans-serif;padding:6px;margin:3px 0 4px}#jjbal button{box-sizing:border-box;min-height:46px;background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:10px;font:bold 14px Verdana,sans-serif}#jjbal button.go{background:#238636;border-color:#2ea043;width:100%;margin-top:6px}#jjbal button.rd{background:#9e6a03;border-color:#d29922;width:100%;margin-top:6px}#jjbal button.sm{min-height:38px;padding:0 10px;font-size:13px}#jjbal .xx{width:48px;min-height:38px}#jjbal .g{display:grid;grid-template-columns:1fr 1fr;gap:6px}#jjbal table{width:100%;border-collapse:collapse;font-size:12px;margin-top:6px}#jjbal td,#jjbal th{padding:4px;border-bottom:1px solid #21262d;text-align:right}#jjbal td:first-child,#jjbal th:first-child{text-align:left}#jjbal .st{margin:8px 0;color:#d29922}#jjbal .ok{color:#7ee787}#jjbal .er{color:#f85149}#jjbal .tg{border-top:1px solid #30363d;padding:8px 0}#jjbal .tg small{color:#8b949e}#jjbal .src{font-size:12px;color:#c9d1d9;padding:2px 0 2px 10px}</style>';
+async function getText(u){var r=await fetch(u,{credentials:'same-origin'});return r.text();}
+async function loadGroups(){
+try{var j=JSON.parse(await getText('/game.php?village='+game_data.village.id+'&screen=groups&mode=overview&ajax=load_group_menu'));
+groups=(j.result||[]).filter(function(x){return +x.group_id>0&&x.type!='separator'&&!/^(ofensiva|defensiva|ataque a caminho|cont[eé]m nobre)$/i.test(String(x.name));}).map(function(x){return{id:+x.group_id,name:String(x.name)};});}catch(e){groups=[];}
+}
+async function myMap(){var m={},txt=await getText('/map/village.txt');txt.split('\n').forEach(function(l){var p=l.split(',');if(p[4]==game_data.player.id)m[p[2]+'|'+p[3]]={id:p[0],name:decodeURIComponent((p[1]||'').replace(/\+/g,' '))};});return m;}
+function nums(t){var r=[],re=/\d{1,3}(?:\.\d{3})+|\d+/g,m;while((m=re.exec(t)))r.push(num(m[0]));return r;}
+async function loadVillages(){
+var html=await getText(base+'overview_villages&mode=prod&group='+cfg.group+'&page=-1');lastHtml=html;
+var d=new DOMParser().parseFromString(html,'text/html'),out=[];
+d.querySelectorAll('tr').forEach(function(tr){
+var q=tr.querySelector('.quickedit-vn');if(!q)return;
+var t=q.textContent.trim(),c=t.match(/\((\d{1,3})\|(\d{1,3})\)/);if(!c)return;
+var w=tr.querySelector('.wood'),s=tr.querySelector('.stone'),i=tr.querySelector('.iron');
+if(!w||!s||!i)return;
+var mer=0,tds=[].slice.call(tr.querySelectorAll('td')),link=tr.querySelector('a[href*="screen=market"]'),cell=link&&link.closest('td');
+var mt=cell&&cell.textContent.match(/(\d+)\s*\/\s*(\d+)/);
+if(!mt){for(var k=0;k<tds.length;k++){var m2=tds[k].textContent.trim().match(/^(\d+)\s*\/\s*(\d+)$/);if(m2&&+m2[2]<=1500){mt=m2;break;}}}
+if(mt)mer=+mt[1];
+var cap=0,ri=-1;tds.forEach(function(td,k){if(ri<0&&td.querySelector('.iron'))ri=k;});
+if(ri>-1&&tds[ri+1]){var cv=num(tds[ri+1].textContent);if(cv>=1000&&cv<=2000000)cap=cv;}
+out.push({id:q.dataset.id,name:t.replace(/\s*\(\d{1,3}\|\d{1,3}\).*$/,''),x:+c[1],y:+c[2],wood:num(w.textContent),stone:num(s.textContent),iron:num(i.textContent),mer:mer,cap:cap});
+});
+if(out.length)return out;
+var mp=await myMap(),parts=[],cur=null,walker=d.createTreeWalker(d.body,4,null),n;
+while((n=walker.nextNode())){var tx=n.nodeValue.replace(/\s+/g,' ').trim();if(!tx)continue;var cm=tx.match(/\((\d{1,3})\|(\d{1,3})\)\s*K\d+/);if(cm){cur={k:cm[1]+'|'+cm[2],t:[]};parts.push(cur);}else if(cur)cur.t.push(tx);}
+parts.forEach(function(pt){
+var v=mp[pt.k];if(!v)return;
+var s2=pt.t.join(' '),ri=s2.search(/Recursos/i),ci=s2.search(/Comerciantes/i),ai=s2.search(/Armaz/i);
+if(ri<0)return;
+var rs=nums(s2.slice(ri+8,ai>ri?ai:undefined)).slice(0,3);if(rs.length<3)return;
+var cap=ai>=0?(nums(s2.slice(ai+6))[0]||0):0;if(cap<1000)cap=0;
+var mer=ci>=0?(nums(s2.slice(ci+12))[0]||0):0;
+out.push({id:v.id,name:v.name,x:+pt.k.split('|')[0],y:+pt.k.split('|')[1],wood:rs[0],stone:rs[1],iron:rs[2],mer:mer,cap:cap});
+});
+return out;
+}
+function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y);}
+function kmeans(vs,k){
+k=Math.max(1,Math.min(k,vs.length));if(k===1)return vs.map(function(){return 0;});
+var cs=[vs[0]];while(cs.length<k){var best=null,bd=-1;vs.forEach(function(v){var m=Math.min.apply(null,cs.map(function(c){return dist(v,c);}));if(m>bd){bd=m;best=v;}});cs.push(best);}
+cs=cs.map(function(c){return{x:c.x,y:c.y};});var as=vs.map(function(){return 0;});
+for(var it=0;it<12;it++){
+vs.forEach(function(v,i){var b=0,bd=1e9;cs.forEach(function(c,j){var d=dist(v,c);if(d<bd){bd=d;b=j;}});as[i]=b;});
+cs.forEach(function(c,j){var m=vs.filter(function(v,i){return as[i]===j;});if(m.length){c.x=m.reduce(function(s,v){return s+v.x;},0)/m.length;c.y=m.reduce(function(s,v){return s+v.y;},0)/m.length;}});
+}
+return as;
+}
+function compute(){
+var vs=vills,as=kmeans(vs,+cfg.clusters||1),tot=[0,0,0],sur=[0,0,0],def=[0,0,0],avg=[0,0,0];
+vs.forEach(function(v,i){v.cl=as[i];v.cap2=Math.max(0,(v.mer-(+cfg.reserve||0))*(+cfg.mcap||1000));v.left=v.cap2;});
+var ship={};
+var nCl=Math.max.apply(null,as)+1;
+for(var c=0;c<nCl;c++){
+var cv=vs.filter(function(v){return v.cl===c;});if(!cv.length)continue;
+var tg={};
+RS.forEach(function(r,ri){
+var T=cv.reduce(function(s,v){return s+v[r];},0),A=T/cv.length;tot[ri]+=T;avg[ri]+=A*cv.length;
+cv.forEach(function(v){var t=A*(+cfg.factor||1);if(v.cap)t=Math.min(t,v.cap);v['t'+ri]=t;v['s'+ri]=Math.max(0,v[r]-t);v['d'+ri]=Math.max(0,t-v[r]);sur[ri]+=v['s'+ri];def[ri]+=v['d'+ri];});
+});
+cv.slice().sort(function(a,b){return (b.d0+b.d1+b.d2)-(a.d0+a.d1+a.d2);}).forEach(function(t){
+RS.forEach(function(r,ri){
+var need=t['d'+ri];if(need<1)return;
+cv.slice().sort(function(a,b){return dist(a,t)-dist(b,t);}).forEach(function(s){
+if(need<1||s===t||s.left<1||s['s'+ri]<1)return;
+if(+cfg.maxd>0&&dist(s,t)>+cfg.maxd)return;
+var g=Math.floor(Math.min(need,s['s'+ri],s.left));if(g<1)return;
+var k=s.id+'>'+t.id,o=ship[k]||(ship[k]={s:s,t:t,a:[0,0,0],st:''});o.a[ri]+=g;s['s'+ri]-=g;s.left-=g;need-=g;
+});
+t['d'+ri]=need;
+});
+});
+}
+var tm={};
+Object.keys(ship).forEach(function(k){var o=ship[k],tt=o.a[0]+o.a[1]+o.a[2];if(tt<Math.max(1,+cfg.min||1))return;o.tt=tt;var e=tm[o.t.id]||(tm[o.t.id]={t:o.t,ships:[],tot:[0,0,0],max:0});e.ships.push(o);for(var i=0;i<3;i++)e.tot[i]+=o.a[i];e.max=Math.max(e.max,dist(o.s,o.t));});
+targets=Object.keys(tm).map(function(k){var e=tm[k];e.ships.sort(function(a,b){return dist(a.s,a.t)-dist(b.s,b.t);});return e;}).sort(function(a,b){return (b.tot[0]+b.tot[1]+b.tot[2])-(a.tot[0]+a.tot[1]+a.tot[2]);});
+sum={tot:tot,avg:avg.map(function(a){return a/vs.length;}),sur:sur,def:def,n:vs.length};
+calc=true;
+}
+async function sendShip(o){
+var url='/game.php?village='+o.s.id+'&screen=market&ajaxaction=map_send&h='+game_data.csrf;
+var body=new URLSearchParams({target_id:o.t.id,wood:o.a[0],stone:o.a[1],iron:o.a[2]});
+var r=await fetch(url,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded','TribalWars-Ajax':'1'},body:body.toString()});
+var t=await r.text();
+if(/bot_check|botprotection|captcha/i.test(t)){var e0=Error('CAPTCHA: resolva no jogo e volte.');e0.pre=1;throw e0;}
+var j;try{j=JSON.parse(t);}catch(e){throw Error('Resposta inesperada: confira no jogo antes de repetir.');}
+var er=j.error||(j.response&&j.response.error);
+if(er){var e1=Error(String(er).replace(/<[^>]*>/g,''));e1.pre=1;throw e1;}
+return true;
+}
+async function runShips(list){
+if(busy)return;busy=true;stop=false;jjLock(1);
+var gap=1000/Math.max(.5,Math.min(8,+cfg.rate||4)),ok=0;
+for(var i=0;i<list.length;i++){
+if(stop)break;var o=list[i];if(o.st==='ok'||o.st==='?')continue;
+var t0=Date.now();o.st='...';draw(true);
+try{await sendShip(o);o.st='ok';o.s.mer=Math.max(0,o.s.mer-Math.ceil(o.tt/(+cfg.mcap||1000)));}
+catch(e){o.st=(e.pre?'err:':'?:')+e.message;msg='<span class="er">Parou: '+esc(e.message)+(e.pre?'':' (envio incerto, não será repetido sozinho)')+'</span>';draw();stop=true;break;}
+if(i%5===0)draw(true);
+await sleep(Math.max(0,gap-(Date.now()-t0)));
+}
+busy=false;jjLock(0);draw();
+}
+function allShips(){var a=[];targets.forEach(function(e){e.ships.forEach(function(o){a.push(o);});});return a;}
+function draw(soft){
+var h=css+'<div class="t"><span>⚖️ Balanceador de Recursos</span><button class="xx" id="jjb-x">✕</button></div>';
+h+='<div class="h">Grupo de aldeias</div><select id="jjb-g"><option value="0">Todas as aldeias</option>'+groups.map(function(g){return '<option value="'+g.id+'"'+(cfg.group==g.id?' selected':'')+'>'+esc(g.name)+'</option>';}).join('')+'</select>';
+h+='<div class="g"><div><div class="h">Mercadores a reservar</div><input id="jjb-r" inputmode="numeric" value="'+cfg.reserve+'"></div><div><div class="h">Fator da média (0 a 1)</div><input id="jjb-f" inputmode="decimal" value="'+cfg.factor+'"></div>'+
+'<div><div class="h">Nº de grupos (regiões)</div><input id="jjb-c" inputmode="numeric" value="'+cfg.clusters+'"></div><div><div class="h">Distância máx. (0 = sem)</div><input id="jjb-d" inputmode="numeric" value="'+cfg.maxd+'"></div>'+
+'<div><div class="h">Mín. por envio</div><input id="jjb-m" inputmode="numeric" value="'+cfg.min+'"></div><div><div class="h">Envios por segundo</div><input id="jjb-rt" inputmode="decimal" value="'+cfg.rate+'"></div></div>';
+h+='<button class="go" id="jjb-go">'+(calc?'🔄 Ler aldeias e recalcular':'📋 Ler aldeias e calcular')+'</button>';
+if(msg)h+='<div class="st">'+msg+'</div>';
+if(calc&&sum){
+h+='<table><tr><th></th>'+RN.map(function(n){return '<th>'+n+'</th>';}).join('')+'</tr>'+
+[['Total',sum.tot],['Média',sum.avg],['Sobra',sum.sur],['Falta',sum.def]].map(function(r){return '<tr><td>'+r[0]+'</td>'+r[1].map(function(v){return '<td>'+fmt(v)+'</td>';}).join('')+'</tr>';}).join('')+'</table>';
+var ships=allShips(),okn=ships.filter(function(o){return o.st==='ok';}).length,tw=[0,0,0];ships.forEach(function(o){for(var i=0;i<3;i++)tw[i]+=o.a[i];});
+h+='<div class="st">'+sum.n+' aldeias · '+targets.length+' destinos · '+ships.length+' envios ('+fmt(tw[0]+tw[1]+tw[2])+' recursos) · enviados: '+okn+'</div>';
+if(ships.length){h+=busy?'<button class="rd" id="jjb-s">⏹ Parar</button>':'<button class="rd" id="jjb-all">⚔ '+(okn?'Continuar':'Enviar TUDO')+' ('+(ships.length-okn)+')</button>';}
+h+=targets.slice(0,80).map(function(e,i){
+var done=e.ships.filter(function(o){return o.st==='ok';}).length,bad=e.ships.some(function(o){return /^(err|\?)/.test(o.st);});
+return '<div class="tg"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div data-o="'+i+'" style="flex:1"><b>'+esc(e.t.name)+'</b> <small>('+e.t.x+'|'+e.t.y+')</small><br><small>'+e.ships.length+' origens · até '+e.max.toFixed(1)+' campos · '+fmt(e.tot[0])+' / '+fmt(e.tot[1])+' / '+fmt(e.tot[2])+'</small></div><button class="sm" data-t="'+i+'"'+(done===e.ships.length?' disabled':'')+'>'+(done===e.ships.length?'✔':'Enviar')+'</button></div>'+
+(open[i]?e.ships.map(function(o){var c=o.st==='ok'?'ok':(/^(err|\?)/.test(o.st)?'er':'');return '<div class="src '+c+'">'+esc(o.s.name)+' ('+o.s.x+'|'+o.s.y+') · '+dist(o.s,o.t).toFixed(1)+' · '+fmt(o.a[0])+'/'+fmt(o.a[1])+'/'+fmt(o.a[2])+(o.st==='ok'?' ✔':(o.st&&o.st!=='...'?' ✖ '+esc(o.st.replace(/^(err|\?):?/,'')):''))+'</div>';}).join(''):'')+'</div>';
+}).join('');
+if(targets.length>80)h+='<div class="h">... e mais '+(targets.length-80)+' destinos (use "Enviar TUDO").</div>';
+h+='<div class="h" style="margin-top:8px">Toque no nome de um destino para ver as origens. A conta usa '+(+cfg.mcap||1000)+' de capacidade por mercador.</div><button id="jjb-dg" class="sm" style="width:100%;margin-top:6px">🔧 Copiar diagnóstico</button>';
+}
+var sc=P.scrollTop;P.innerHTML=h;if(soft)P.scrollTop=sc;
+P.querySelector('#jjb-x').onclick=function(){stop=true;P.remove();};
+function rd(){cfg.group=+P.querySelector('#jjb-g').value;cfg.reserve=Math.max(0,+P.querySelector('#jjb-r').value||0);cfg.factor=Math.max(0,Math.min(1,+String(P.querySelector('#jjb-f').value).replace(',','.')||1));cfg.clusters=Math.max(1,Math.min(30,+P.querySelector('#jjb-c').value||1));cfg.maxd=Math.max(0,+P.querySelector('#jjb-d').value||0);cfg.min=Math.max(1,+P.querySelector('#jjb-m').value||1);cfg.rate=Math.max(.5,Math.min(8,+String(P.querySelector('#jjb-rt').value).replace(',','.')||4));save();}
+P.querySelector('#jjb-go').onclick=async function(){if(busy)return;rd();msg='Lendo as aldeias...';draw();
+try{vills=await loadVillages();if(!vills.length){var er=Error('Não consegui ler as aldeias (tela de produção).');throw er;}if(vills.length<2)throw Error('Precisa de pelo menos 2 aldeias no grupo.');vills.forEach(function(v){byId[v.id]=v;});compute();msg='';}catch(e){calc=false;msg='<span class="er">'+esc(e.message)+'</span>';}
+draw();};
+var dgb=P.querySelector('#jjb-dg');if(dgb)dgb.onclick=function(){jjDiag('balanceador | aldeias '+vills.length+' | mercadores '+vills.reduce(function(s,v){return s+v.mer;},0)+' | com armazem '+vills.filter(function(v){return v.cap;}).length,lastHtml);};
+var ab=P.querySelector('#jjb-all');if(ab)ab.onclick=function(){runShips(allShips());};
+var sb=P.querySelector('#jjb-s');if(sb)sb.onclick=function(){stop=true;};
+P.querySelectorAll('button[data-t]').forEach(function(b){b.onclick=function(){runShips(targets[+b.dataset.t].ships);};});
+P.querySelectorAll('div[data-o]').forEach(function(d){d.onclick=function(){open[d.dataset.o]=!open[d.dataset.o];draw(true);};});
+}
+draw();
+loadGroups().then(function(){if(!calc&&!busy)draw();});
+}
+
+function jjFiltroApoio(){
+if(typeof game_data==='undefined'){alert('Abra no Tribal Wars');return;}
+var D=document,KS='jjfil_'+game_data.world;
+var old=D.getElementById('jjfil');if(old)old.remove();
+var cfg={mode:'withdraw',inc:'',exc:'',min:0,rate:2};
+try{Object.assign(cfg,JSON.parse(localStorage.getItem(KS)||'{}'));}catch(e){}
+function save(){try{localStorage.setItem(KS,JSON.stringify(cfg));}catch(e){}}
+function sleep(ms){return new Promise(function(r){setTimeout(r,ms);});}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+function fmt(n){return String(n).replace(/\B(?=(\d{3})+(?!\d))/g,'.');}
+var NAMES={spear:'lanc',sword:'esp',axe:'bár',archer:'arq',spy:'expl',light:'cl',marcher:'ac',heavy:'cp',ram:'arí',catapult:'cat',knight:'pal',snob:'nob',militia:'mil'};
+var PAGES={withdraw:'overview_villages&mode=units&type=away_detail&page=-1',sendback:'overview_villages&mode=units&type=support_detail&page=-1'};
+var rows=[],loaded='',msg='',busy=false,stop=false,html={};
+var P=D.createElement('div');P.id='jjfil';D.body.appendChild(P);
+var css='<style>#jjfil{position:fixed;top:30px;left:50%;transform:translateX(-50%);z-index:99999;width:min(480px,98vw);max-height:92vh;overflow:auto;background:#0d1117f2;color:#e6edf3;border:1px solid #f0883e66;border-radius:12px;font:14px Verdana,sans-serif;padding:10px;box-sizing:border-box}#jjfil .t{display:flex;justify-content:space-between;align-items:center;font-weight:bold;color:#f0883e;font-size:15px}#jjfil .h{color:#8b949e;font-size:12px;margin-top:6px}#jjfil input{width:100%;box-sizing:border-box;min-height:44px;background:#161b22;color:#e6edf3;border:1px solid #30363d;border-radius:8px;font:15px Verdana,sans-serif;padding:6px;margin:3px 0 4px}#jjfil button{box-sizing:border-box;min-height:46px;background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:10px;font:bold 14px Verdana,sans-serif}#jjfil button.on{background:#1f6feb;border-color:#58a6ff}#jjfil button.go{background:#238636;border-color:#2ea043;width:100%;margin-top:6px}#jjfil button.rd{background:#b8261a;border-color:#f85149;width:100%;margin-top:6px}#jjfil .xx{width:48px;min-height:38px}#jjfil .g{display:grid;grid-template-columns:1fr 1fr;gap:6px}#jjfil .st{margin:8px 0;color:#d29922}#jjfil .rw{border-top:1px solid #21262d;padding:6px 0;font-size:12px;display:flex;gap:8px;align-items:flex-start}#jjfil .rw input{width:22px;min-height:22px;margin:2px 0;flex:none}#jjfil .ok{color:#7ee787}#jjfil .er{color:#f85149}#jjfil .sc{max-height:38vh;overflow:auto}</style>';
+async function getText(u){var r=await fetch(u,{credentials:'same-origin'});return r.text();}
+function parse(h){
+var d=new DOMParser().parseFromString(h,'text/html'),out=[],ctx='';
+d.querySelectorAll('tr').forEach(function(tr){
+var txt=tr.textContent.replace(/\s+/g,' ');
+var cs=[];txt.replace(/\((\d{1,3})\|(\d{1,3})\)/g,function(m,a,b){cs.push(a+'|'+b);return m;});
+var cells=tr.querySelectorAll('td.unit-item');
+if(cells.length<10){if(cs.length)ctx=cs[0];return;}
+var us=jjUnitOrder(tr.closest('table'),cells.length),u={},tot=0;
+cells.forEach(function(td,i){var n=parseInt(td.textContent.replace(/\D/g,''),10)||0;if(us[i]){u[us[i]]=n;tot+=n;}});
+var pl=tr.querySelector('a[href*="screen=info_player"]'),act=null,fm=null;
+tr.querySelectorAll('a[href]').forEach(function(a){var hr=a.getAttribute('href')||'';if(!act&&/action=(withdraw|recall|send_back|sendback|back|all_)|support_detail.*(withdraw|back)/i.test(hr)&&!/info_/.test(hr))act=a.href||hr;});
+if(!act){var f=tr.querySelector('form')||(tr.closest('form')&&tr.closest('form').querySelectorAll('tr').length<4?tr.closest('form'):null);if(f)fm=f;}
+out.push({coords:cs.length?cs:(ctx?[ctx]:[]),player:pl?pl.textContent.trim():'',u:u,tot:tot,act:act,fm:fm,txt:txt.slice(0,80),sel:true,st:''});
+});
+return out;
+}
+function matchList(list,r){
+var q=String(list).toLowerCase().split(/[,;\n]+/).map(function(x){return x.trim();}).filter(Boolean);
+if(!q.length)return null;
+var hay=(r.player+' '+r.coords.join(' ')+' '+r.txt).toLowerCase();
+return q.some(function(x){return hay.indexOf(x)>-1;});
+}
+function filtered(){
+return rows.filter(function(r){
+if(cfg.min>0&&r.tot<cfg.min)return false;
+var i=matchList(cfg.inc,r);if(i===false)return false;
+var e=matchList(cfg.exc,r);if(e===true)return false;
+return true;});
+}
+function uTxt(r){return Object.keys(r.u).filter(function(k){return r.u[k]>0;}).map(function(k){return fmt(r.u[k])+' '+(NAMES[k]||k);}).join(', ');}
+async function load(){
+msg='Lendo...';draw();
+try{var h=await getText('/game.php?village='+game_data.village.id+'&screen='+PAGES[cfg.mode]);html[cfg.mode]=h;rows=parse(h);loaded=cfg.mode;
+msg=rows.length?'':'Não encontrei linhas de tropas nessa página. Use o diagnóstico abaixo e cole aqui.';}
+catch(e){rows=[];msg='<span class="er">'+esc(e.message)+'</span>';}
+draw();
+}
+async function act(r){
+var h=game_data.csrf||'';
+if(r.act){var u=r.act;if(h&&!/[?&]h=/.test(u))u+=(u.indexOf('?')>-1?'&':'?')+'h='+h;
+var x=await fetch(u,{credentials:'same-origin',headers:{'TribalWars-Ajax':'1'}}),t=await x.text();
+if(!x.ok)throw Error('Erro '+x.status);if(/bot_check|captcha/i.test(t)){var e0=Error('CAPTCHA: resolva no jogo');throw e0;}
+var d=new DOMParser().parseFromString(t,'text/html').querySelector('.error_box,.error');if(d&&d.textContent.trim())throw Error(d.textContent.trim().slice(0,100));return;}
+if(r.fm){var fd=new URLSearchParams();r.fm.querySelectorAll('input[name],select[name]').forEach(function(i){var ty=(i.getAttribute('type')||'').toLowerCase();if(ty==='submit'||ty==='button')return;if((ty==='checkbox'||ty==='radio')&&!i.checked&&ty!=='checkbox')return;fd.append(i.getAttribute('name'),i.value);});
+var a=r.fm.getAttribute('action')||'';var x2=await fetch(a,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:fd.toString()});if(!x2.ok)throw Error('Erro '+x2.status);return;}
+throw Error('sem ação detectada nesta linha');
+}
+async function runSel(){
+var list=filtered().filter(function(r){return r.sel&&r.st!=='ok';});if(!list.length||busy)return;
+if(!confirm((cfg.mode==='withdraw'?'Retirar':'Enviar de volta')+' '+list.length+' apoio(s)?'))return;
+busy=true;stop=false;jjLock(1);var gap=1000/Math.max(.5,Math.min(8,+cfg.rate||2));
+for(var i=0;i<list.length;i++){if(stop)break;var r=list[i],t0=Date.now();r.st='...';
+try{await act(r);r.st='ok';}catch(e){r.st='err:'+e.message;msg='<span class="er">Parou: '+esc(e.message)+'</span>';draw();stop=true;break;}
+if(i%4===0)draw(true);await sleep(Math.max(0,gap-(Date.now()-t0)));}
+busy=false;jjLock(0);draw();
+}
+function dynHtml(){var h='';
+var f=filtered(),sel=f.filter(function(r){return r.sel;});
+h+='<div class="st">'+rows.length+' linhas · '+f.length+' no filtro · '+sel.length+' marcadas</div>';
+h+='<div class="g"><button id="jjf-a">Marcar todas</button><button id="jjf-n">Desmarcar</button></div>';
+h+='<div class="sc">'+f.slice(0,150).map(function(r,i){return '<div class="rw"><input type="checkbox" data-k="'+rows.indexOf(r)+'"'+(r.sel?' checked':'')+'><div class="'+(r.st==='ok'?'ok':/^err/.test(r.st)?'er':'')+'">'+esc(r.player||'—')+' · '+esc(r.coords.join(' → '))+'<br>'+esc(uTxt(r))+(r.act||r.fm?'':' <span class="er">(sem ação)</span>')+(r.st==='ok'?' ✔':/^err/.test(r.st)?' ✖ '+esc(r.st.slice(4)):'')+'</div></div>';}).join('')+(f.length>150?'<div class="h">...mostrando 150 de '+f.length+' (a ação vale para todas as marcadas)</div>':'')+'</div>';
+h+=busy?'<button class="rd" id="jjf-s">⏹ Parar</button>':'<button class="rd" id="jjf-go">'+(cfg.mode==='withdraw'?'⬅ Retirar':'↩ Devolver')+' marcadas ('+sel.length+')</button>';
+return h;}
+function bindDyn(){
+P.querySelectorAll('input[data-k]').forEach(function(c){c.onchange=function(){rows[+c.dataset.k].sel=c.checked;refresh();};});
+var a=P.querySelector('#jjf-a');if(a)a.onclick=function(){filtered().forEach(function(r){r.sel=true;});refresh();};
+var n=P.querySelector('#jjf-n');if(n)n.onclick=function(){filtered().forEach(function(r){r.sel=false;});refresh();};
+var g=P.querySelector('#jjf-go');if(g)g.onclick=function(){rd();runSel();};
+var s=P.querySelector('#jjf-s');if(s)s.onclick=function(){stop=true;};
+}
+function rd(){cfg.inc=P.querySelector('#jjf-i').value;cfg.exc=P.querySelector('#jjf-e').value;cfg.min=Math.max(0,+P.querySelector('#jjf-m').value||0);cfg.rate=Math.max(.5,Math.min(8,+String(P.querySelector('#jjf-r').value).replace(',','.')||2));save();}
+function refresh(){var d=P.querySelector('#jjf-dyn');if(!d)return;var sc=d.querySelector('.sc'),st=sc?sc.scrollTop:0;d.innerHTML=dynHtml();var s2=d.querySelector('.sc');if(s2)s2.scrollTop=st;bindDyn();}
+function draw(soft){
+var h=css+'<div class="t"><span>🔎 Filtro de Apoio</span><button class="xx" id="jjf-x">✕</button></div>';
+h+='<div class="g" style="margin-top:6px"><button data-m="withdraw" class="'+(cfg.mode==='withdraw'?'on':'')+'">⬅ Retirar<br><small>minhas tropas fora</small></button><button data-m="sendback" class="'+(cfg.mode==='sendback'?'on':'')+'">↩ Devolver<br><small>apoios nas minhas aldeias</small></button></div>';
+if(loaded!==cfg.mode&&!busy)h+='<button class="go" id="jjf-l">📥 Ler a lista</button>';
+if(msg)h+='<div class="st">'+msg+'</div>';
+if(loaded===cfg.mode){
+h+='<div class="h">Só quem contém (nick ou coordenada, separe por vírgula)</div><input id="jjf-i" value="'+esc(cfg.inc)+'" placeholder="ex: Fulano, 500|500">';
+h+='<div class="h">Ignorar quem contém</div><input id="jjf-e" value="'+esc(cfg.exc)+'" placeholder="ex: amigo1, 510|510">';
+h+='<div class="g"><div><div class="h">Mín. de tropas</div><input id="jjf-m" inputmode="numeric" value="'+cfg.min+'"></div><div><div class="h">Ações por segundo</div><input id="jjf-r" inputmode="decimal" value="'+cfg.rate+'"></div></div>';
+h+='<div id="jjf-dyn"></div>';
+h+='<button id="jjf-dg" style="width:100%;margin-top:8px;min-height:38px;font-size:12px">🔧 Copiar diagnóstico</button>';
+}
+var sc=P.scrollTop;P.innerHTML=h;if(soft)P.scrollTop=sc;
+P.querySelector('#jjf-x').onclick=function(){stop=true;P.remove();};
+P.querySelectorAll('button[data-m]').forEach(function(b){b.onclick=function(){if(busy)return;cfg.mode=b.dataset.m;save();rows=[];loaded='';msg='';load();};});
+var l=P.querySelector('#jjf-l');if(l)l.onclick=load;
+['#jjf-i','#jjf-e','#jjf-m','#jjf-r'].forEach(function(q){var e=P.querySelector(q);if(e)e.onchange=function(){rd();clearTimeout(window.__jjft);window.__jjft=setTimeout(refresh,450);};});
+refresh();
+var dg=P.querySelector('#jjf-dg');if(dg)dg.onclick=function(){jjDiag('filtro apoio '+cfg.mode+' | linhas '+rows.length+' | com ação '+rows.filter(function(r){return r.act||r.fm;}).length,html[cfg.mode]||'');};
+}
+draw();load();
+}
+
+function jjColeta(){
+if(typeof game_data==='undefined'){alert('Abra no Tribal Wars');return;}
+var D=document,KS='jjcol_'+game_data.world;
+var old=D.getElementById('jjcol');if(old)old.remove();
+var cfg={group:0,units:{spear:1,sword:1,axe:0,archer:1,light:1,marcher:1,heavy:1,knight:0},keep:0,minCarry:100,rate:1,mode:'eq'};
+try{var sv=JSON.parse(localStorage.getItem(KS)||'{}');Object.assign(cfg,sv);cfg.units=Object.assign({spear:1,sword:1,axe:0,archer:1,light:1,marcher:1,heavy:1,knight:0},sv.units||{});}catch(e){}
+function save(){try{localStorage.setItem(KS,JSON.stringify(cfg));}catch(e){}}
+function sleep(ms){return new Promise(function(r){setTimeout(r,ms);});}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+function fmt(n){return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g,'.');}
+var NAMES={spear:'Lanceiro',sword:'Espadachim',axe:'Bárbaro',archer:'Arqueiro',light:'Cav. leve',marcher:'Arq. a cavalo',heavy:'Cav. pesada',knight:'Paladino'};
+var ORDER=['spear','sword','axe','archer','light','marcher','heavy','knight'];
+var CARRY={spear:25,sword:15,axe:10,archer:10,light:80,marcher:50,heavy:50,knight:100};
+var LOOT={1:.1,2:.25,3:.5,4:.75};
+var groups=[],mass=null,plan=[],msg='',busy=false,stop=false,rawSnip='',calc=false,ids=null;
+var P=D.createElement('div');P.id='jjcol';D.body.appendChild(P);
+var css='<style>#jjcol{position:fixed;top:30px;left:50%;transform:translateX(-50%);z-index:99999;width:min(480px,98vw);max-height:92vh;overflow:auto;background:#0d1117f2;color:#e6edf3;border:1px solid #3fb95066;border-radius:12px;font:14px Verdana,sans-serif;padding:10px;box-sizing:border-box}#jjcol .t{display:flex;justify-content:space-between;align-items:center;font-weight:bold;color:#3fb950;font-size:15px}#jjcol .h{color:#8b949e;font-size:12px;margin-top:6px}#jjcol input[type=text],#jjcol input[type=number],#jjcol select{width:100%;box-sizing:border-box;min-height:44px;background:#161b22;color:#e6edf3;border:1px solid #30363d;border-radius:8px;font:15px Verdana,sans-serif;padding:6px;margin:3px 0 4px}#jjcol button{box-sizing:border-box;min-height:46px;background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:10px;font:bold 14px Verdana,sans-serif}#jjcol button.go{background:#238636;border-color:#2ea043;width:100%;margin-top:6px}#jjcol button.rd{background:#9e6a03;border-color:#d29922;width:100%;margin-top:6px}#jjcol .xx{width:48px;min-height:38px}#jjcol .g{display:grid;grid-template-columns:1fr 1fr;gap:6px}#jjcol label{display:flex;align-items:center;gap:8px;min-height:40px;font-size:14px}#jjcol label input{width:22px;height:22px;flex:none}#jjcol .st{margin:8px 0;color:#d29922}#jjcol .ok{color:#7ee787}#jjcol .er{color:#f85149}#jjcol table{width:100%;border-collapse:collapse;font-size:12px;margin-top:6px}#jjcol td,#jjcol th{padding:4px;border-bottom:1px solid #21262d;text-align:right}#jjcol td:first-child,#jjcol th:first-child{text-align:left}</style>';
+async function getText(u){var r=await fetch(u,{credentials:'same-origin'});return r.text();}
+async function loadGroups(){
+try{var j=JSON.parse(await getText('/game.php?village='+game_data.village.id+'&screen=groups&mode=overview&ajax=load_group_menu'));
+groups=(j.result||[]).filter(function(x){return +x.group_id>0&&x.type!='separator'&&!/^(ofensiva|defensiva|ataque a caminho|cont[eé]m nobre)$/i.test(String(x.name));}).map(function(x){return{id:+x.group_id,name:String(x.name)};});}catch(e){groups=[];}
+}
+async function loadCarry(){
+try{var t=await getText('/interface.php?func=get_unit_info'),x=new DOMParser().parseFromString(t,'text/xml');
+ORDER.forEach(function(u){var e=x.querySelector(u+' carry');if(e&&+e.textContent>0)CARRY[u]=+e.textContent;});}catch(e){}
+}
+function jsonAfter(txt,key){
+var i=txt.indexOf(key);if(i<0)return null;
+var s=txt.indexOf('{',i);if(s<0)return null;
+var d=0,inS=false,esc2=false;
+for(var k=s;k<txt.length;k++){var c=txt[k];
+if(inS){if(esc2)esc2=false;else if(c==='\\')esc2=true;else if(c==='"')inS=false;continue;}
+if(c==='"'){inS=true;continue;}
+if(c==='{')d++;else if(c==='}'){d--;if(!d){try{return JSON.parse(txt.slice(s,k+1));}catch(e){return null;}}}
+}
+return null;
+}
+async function groupIds(){
+if(!+cfg.group)return null;
+var h=await getText('/game.php?village='+game_data.village.id+'&screen=overview_villages&mode=units&type=own_home&group='+cfg.group+'&page=-1');
+var d=new DOMParser().parseFromString(h,'text/html'),s={};
+d.querySelectorAll('.quickedit-vn[data-id],[data-id].quickedit-vn').forEach(function(q){s[q.getAttribute('data-id')]=1;});
+if(!Object.keys(s).length)d.querySelectorAll('tr').forEach(function(tr){var a=tr.querySelector('a[href*="village="]');if(a&&tr.querySelector('td.unit-item')){var m=(a.getAttribute('href')||'').match(/village=(\d+)/);if(m)s[m[1]]=1;}});
+return s;
+}
+async function loadMass(){
+var h=await getText('/game.php?village='+game_data.village.id+'&screen=scavenge_mass');
+var data=jsonAfter(h,'ScavengeMassScreen(')||jsonAfter(h,'ScavengeMassScreen');
+var i=h.indexOf('ScavengeMassScreen');rawSnip=i>=0?h.slice(Math.max(0,i-100),i+900):h.slice(0,600);
+if(!data)throw Error('Não consegui ler a coleta em massa. Ela está liberada no seu mundo?');
+var vs=data.villages||data.village_data||null;
+if(!vs)throw Error('Formato da coleta em massa diferente do esperado.');
+var arr=Array.isArray(vs)?vs:Object.keys(vs).map(function(k){return vs[k];});
+return arr;
+}
+function optFree(o){return o&&!o.is_locked&&!o.scavenging_squad&&!(o.scavenging_squad_id);}
+function compute(){
+plan=[];var keep=Math.max(0,Math.min(95,+cfg.keep||0))/100,totals={};
+mass.forEach(function(v){
+var vid=String(v.village_id||v.id);if(ids&&!ids[vid])return;
+var home=v.unit_counts_home||v.units_home||{},opts=v.options||{},free=[];
+[1,2,3,4].forEach(function(k){if(optFree(opts[k]))free.push(k);});
+if(!free.length)return;
+var av={},cap=0;ORDER.forEach(function(u){if(!cfg.units[u])return;var n=Math.floor((+home[u]||0)*(1-keep));if(n>0){av[u]=n;cap+=n*CARRY[u];}});
+if(cap<(+cfg.minCarry||1))return;
+var use=free.slice();
+for(var g=0;g<4;g++){
+var w=use.map(function(k){return cfg.mode==='eq'?1/LOOT[k]:LOOT[k];}),sw=w.reduce(function(a,b){return a+b;},0),bad=null;
+use.forEach(function(k,i){if(cap*w[i]/sw<(+cfg.minCarry||1)&&(bad===null||w[i]<w[use.indexOf(bad)]))bad=k;});
+if(bad===null||use.length===1)break;use.splice(use.indexOf(bad),1);
+}
+var w2=use.map(function(k){return cfg.mode==='eq'?1/LOOT[k]:LOOT[k];}),sw2=w2.reduce(function(a,b){return a+b;},0);
+var sq=use.map(function(k){return{opt:k,u:{},carry:0};});
+Object.keys(av).forEach(function(u){
+var left=av[u],gv=w2.map(function(x){return Math.floor(av[u]*x/sw2);});
+gv.forEach(function(x){left-=x;});
+var ord=w2.map(function(x,i){return i;}).sort(function(a,b){return w2[b]-w2[a];});
+for(var q=0;left>0;q=(q+1)%ord.length){gv[ord[q]]++;left--;}
+sq.forEach(function(s,i){if(gv[i]>0){s.u[u]=gv[i];s.carry+=gv[i]*CARRY[u];}});
+});
+sq=sq.filter(function(s){return s.carry>0;});
+if(!sq.length)return;
+sq.forEach(function(s){totals[s.opt]=(totals[s.opt]||0)+s.carry;});
+plan.push({id:vid,name:v.village_name||v.name||vid,sq:sq,st:''});
+});
+calc=true;return totals;
+}
+var totalsCache={};
+async function send(batch){
+var u='/game.php?village='+batch[0].id+'&screen=scavenge_api&ajaxaction=send_squads&h='+(game_data.csrf||'');
+var b=new URLSearchParams(),i=0;
+batch.forEach(function(p){p.sq.forEach(function(s){
+var k='squad_requests['+i+']';b.append(k+'[village_id]',p.id);
+Object.keys(s.u).forEach(function(un){b.append(k+'[candidate_squad][unit_counts]['+un+']',s.u[un]);});
+b.append(k+'[candidate_squad][carry_max]',s.carry);b.append(k+'[option_id]',s.opt);b.append(k+'[use_premium]','false');i++;});});
+b.append('h',game_data.csrf||'');
+var r=await fetch(u,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded','TribalWars-Ajax':'1'},body:b.toString()});
+var t=await r.text();
+if(/bot_check|captcha/i.test(t))throw Error('CAPTCHA: resolva no jogo e volte.');
+var j;try{j=JSON.parse(t);}catch(e){throw Error('Resposta inesperada do jogo. Confira as coletas no jogo antes de repetir.');}
+if(j.error)throw Error(String(j.error).replace(/<[^>]*>/g,''));
+var resp=(j.response&&j.response.squad_responses)||j.squad_responses||null;
+if(resp){var bad=resp.filter(function(x){return x&&x.success===false;});return{ok:resp.length-bad.length,bad:bad.map(function(x){return String(x.error||x.message||'recusado').replace(/<[^>]*>/g,'');})};}
+return{ok:batch.reduce(function(s,p){return s+p.sq.length;},0),bad:[]};
+}
+async function runAll(){
+if(busy)return;busy=true;stop=false;jjLock(1);var pend=plan.filter(function(p){return p.st!=='ok'&&p.st[0]!=='?';}),BS=8,okn=0;
+for(var i=0;i<pend.length;i+=BS){
+if(stop)break;var batch=pend.slice(i,i+BS),t0=Date.now();batch.forEach(function(p){p.st='...';});draw(true);
+try{var r=await send(batch);batch.forEach(function(p){p.st='ok';});okn+=r.ok;if(r.bad.length){msg='<span class="er">Algumas coletas foram recusadas: '+esc(r.bad.slice(0,3).join(' · '))+'</span>';}}
+catch(e){batch.forEach(function(p){p.st='?:'+e.message;});msg='<span class="er">Parou: '+esc(e.message)+' (confira no jogo antes de repetir)</span>';stop=true;draw();break;}
+draw(true);await sleep(Math.max(0,1000/Math.max(.2,+cfg.rate||1)-(Date.now()-t0)));
+}
+busy=false;jjLock(0);draw();
+}
+function draw(soft){
+var h=css+'<div class="t"><span>🧺 Coleta em Massa</span><button class="xx" id="jjc-x">✕</button></div>';
+h+='<div class="h">Grupo de aldeias</div><select id="jjc-g"><option value="0">Todas as aldeias</option>'+groups.map(function(g){return '<option value="'+g.id+'"'+(cfg.group==g.id?' selected':'')+'>'+esc(g.name)+'</option>';}).join('')+'</select>';
+h+='<div class="h">Tropas que podem coletar</div><div class="g">'+ORDER.map(function(u){return '<label><input type="checkbox" data-u="'+u+'"'+(cfg.units[u]?' checked':'')+'>'+NAMES[u]+'</label>';}).join('')+'</div>';
+h+='<div class="g"><div><div class="h">Deixar % de cada tropa em casa</div><input type="number" id="jjc-k" value="'+cfg.keep+'"></div><div><div class="h">Capacidade mínima por coleta</div><input type="number" id="jjc-m" value="'+cfg.minCarry+'"></div></div>';
+h+='<div class="h">Divisão entre as 4 coletas</div><select id="jjc-d"><option value="eq"'+(cfg.mode==='eq'?' selected':'')+'>Terminam juntas (mais tropas nas coletas lentas)</option><option value="pr"'+(cfg.mode==='pr'?' selected':'')+'>Proporcional ao ganho (mais tropas nas melhores)</option></select>';
+h+='<div class="h">Lotes por segundo (8 aldeias por lote)</div><input type="number" id="jjc-r" step="0.5" value="'+cfg.rate+'">';
+h+='<button class="go" id="jjc-go">'+(calc?'🔄 Ler aldeias e recalcular':'📋 Ler aldeias e calcular')+'</button>';
+if(msg)h+='<div class="st">'+msg+'</div>';
+if(calc){
+var tot={1:0,2:0,3:0,4:0},nsq=0,units={};plan.forEach(function(p){p.sq.forEach(function(s){tot[s.opt]+=s.carry;nsq++;Object.keys(s.u).forEach(function(u){units[u]=(units[u]||0)+s.u[u];});});});
+var okn=plan.filter(function(p){return p.st==='ok';}).length;
+h+='<div class="st">'+plan.length+' aldeias · '+nsq+' coletas · enviadas: '+okn+' aldeias</div>';
+if(plan.length){
+h+='<table><tr><th>Coleta</th><th>Capacidade</th></tr>'+[1,2,3,4].map(function(k){return '<tr><td>'+k+' ('+Math.round(LOOT[k]*100)+'%)</td><td>'+fmt(tot[k])+'</td></tr>';}).join('')+'</table>';
+h+='<table><tr><th>Tropa</th><th>Total usado</th></tr>'+Object.keys(units).map(function(u){return '<tr><td>'+NAMES[u]+'</td><td>'+fmt(units[u])+'</td></tr>';}).join('')+'</table>';
+h+=busy?'<button class="rd" id="jjc-s">⏹ Parar</button>':'<button class="rd" id="jjc-send">🧺 '+(okn?'Continuar':'Enviar coletas')+' ('+(plan.length-okn)+' aldeias)</button>';
+}else h+='<div class="h">Nenhuma aldeia com coleta livre e tropas suficientes.</div>';
+}
+h+='<button id="jjc-dg" style="width:100%;margin-top:8px;min-height:38px;font-size:12px">🔧 Copiar diagnóstico</button>';
+var sc=P.scrollTop;P.innerHTML=h;if(soft)P.scrollTop=sc;
+P.querySelector('#jjc-x').onclick=function(){stop=true;P.remove();};
+function rd(){cfg.group=+P.querySelector('#jjc-g').value;P.querySelectorAll('input[data-u]').forEach(function(c){cfg.units[c.dataset.u]=c.checked?1:0;});cfg.keep=Math.max(0,Math.min(95,+P.querySelector('#jjc-k').value||0));cfg.minCarry=Math.max(1,+P.querySelector('#jjc-m').value||1);cfg.mode=P.querySelector('#jjc-d').value;cfg.rate=Math.max(.2,Math.min(4,+P.querySelector('#jjc-r').value||1));save();}
+P.querySelector('#jjc-go').onclick=async function(){if(busy)return;rd();msg='Lendo as aldeias...';draw();
+try{await loadCarry();ids=await groupIds();mass=await loadMass();totalsCache=compute();msg=mass.length?'':'A coleta em massa veio vazia.';}catch(e){calc=false;msg='<span class="er">'+esc(e.message)+'</span>';}
+draw();};
+var sd=P.querySelector('#jjc-send');if(sd)sd.onclick=function(){rd();runAll();};
+var sp=P.querySelector('#jjc-s');if(sp)sp.onclick=function(){stop=true;};
+P.querySelector('#jjc-dg').onclick=function(){jjDiag('coleta em massa | aldeias '+(mass?mass.length:0)+' | plano '+plan.length,'<div>'+esc(rawSnip||'(ainda não li a página)')+'</div>');};
+}
+draw();
+loadGroups().then(function(){if(!calc&&!busy)draw();});
+}
+
+function jjEncher(){
+if(typeof game_data==='undefined'){alert('Abra no Tribal Wars');return;}
+var D=document,KS='jjenc_'+game_data.world;
+var old=D.getElementById('jjenc');if(old)old.remove();
+var cfg={group:0,dest:0,src:0,fill:100,keep:10,reserve:0,maxd:0,min:500,rate:4,mcap:1000};
+try{Object.assign(cfg,JSON.parse(localStorage.getItem(KS)||'{}'));}catch(e){}
+function save(){try{localStorage.setItem(KS,JSON.stringify(cfg));}catch(e){}}
+function sleep(ms){return new Promise(function(r){setTimeout(r,ms);});}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+function num(t){return parseInt(String(t).replace(/\D/g,''),10)||0;}
+function fmt(n){return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g,'.');}
+var base=game_data.link_base_pure,RS=['wood','stone','iron'],RN=['Madeira','Argila','Ferro'];
+var groups=[],dests=[],srcs=[],targets=[],sum=null,msg='',busy=false,stop=false,lastHtml='',open={},calc=false;
+var P=D.createElement('div');P.id='jjenc';D.body.appendChild(P);
+var css='<style>#jjenc{position:fixed;top:30px;left:50%;transform:translateX(-50%);z-index:99999;width:min(480px,98vw);max-height:92vh;overflow:auto;background:#0d1117f2;color:#e6edf3;border:1px solid #d2992266;border-radius:12px;font:14px Verdana,sans-serif;padding:10px;box-sizing:border-box}#jjenc .t{display:flex;justify-content:space-between;align-items:center;font-weight:bold;color:#d29922;font-size:15px}#jjenc .h{color:#8b949e;font-size:12px;margin-top:6px}#jjenc input,#jjenc select{width:100%;box-sizing:border-box;min-height:44px;background:#161b22;color:#e6edf3;border:1px solid #30363d;border-radius:8px;font:15px Verdana,sans-serif;padding:6px;margin:3px 0 4px}#jjenc button{box-sizing:border-box;min-height:46px;background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:10px;font:bold 14px Verdana,sans-serif}#jjenc button.go{background:#238636;border-color:#2ea043;width:100%;margin-top:6px}#jjenc button.rd{background:#9e6a03;border-color:#d29922;width:100%;margin-top:6px}#jjenc button.sm{min-height:38px;padding:0 10px;font-size:13px}#jjenc .xx{width:48px;min-height:38px}#jjenc .g{display:grid;grid-template-columns:1fr 1fr;gap:6px}#jjenc table{width:100%;border-collapse:collapse;font-size:12px;margin-top:6px}#jjenc td,#jjenc th{padding:4px;border-bottom:1px solid #21262d;text-align:right}#jjenc td:first-child,#jjenc th:first-child{text-align:left}#jjenc .st{margin:8px 0;color:#d29922}#jjenc .ok{color:#7ee787}#jjenc .er{color:#f85149}#jjenc .tg{border-top:1px solid #30363d;padding:8px 0}#jjenc .tg small{color:#8b949e}#jjenc .src{font-size:12px;color:#c9d1d9;padding:2px 0 2px 10px}</style>';
+async function getText(u){var r=await fetch(u,{credentials:'same-origin'});return r.text();}
+async function loadGroups(){
+try{var j=JSON.parse(await getText('/game.php?village='+game_data.village.id+'&screen=groups&mode=overview&ajax=load_group_menu'));
+groups=(j.result||[]).filter(function(x){return +x.group_id>0&&x.type!='separator'&&!/^(ofensiva|defensiva|ataque a caminho|cont[eé]m nobre)$/i.test(String(x.name));}).map(function(x){return{id:+x.group_id,name:String(x.name)};});}catch(e){groups=[];}
+}
+async function myMap(){var m={},txt=await getText('/map/village.txt');txt.split('\n').forEach(function(l){var p=l.split(',');if(p[4]==game_data.player.id)m[p[2]+'|'+p[3]]={id:p[0],name:decodeURIComponent((p[1]||'').replace(/\+/g,' '))};});return m;}
+function nums(t){var r=[],re=/\d{1,3}(?:\.\d{3})+|\d+/g,m;while((m=re.exec(t)))r.push(num(m[0]));return r;}
+async function loadVillages(){
+var html=await getText(base+'overview_villages&mode=prod&group='+cfg.group+'&page=-1');lastHtml=html;
+var d=new DOMParser().parseFromString(html,'text/html'),out=[];
+d.querySelectorAll('tr').forEach(function(tr){
+var q=tr.querySelector('.quickedit-vn');if(!q)return;
+var t=q.textContent.trim(),c=t.match(/\((\d{1,3})\|(\d{1,3})\)/);if(!c)return;
+var w=tr.querySelector('.wood'),s=tr.querySelector('.stone'),i=tr.querySelector('.iron');
+if(!w||!s||!i)return;
+var mer=0,tds=[].slice.call(tr.querySelectorAll('td')),link=tr.querySelector('a[href*="screen=market"]'),cell=link&&link.closest('td');
+var mt=cell&&cell.textContent.match(/(\d+)\s*\/\s*(\d+)/);
+if(!mt){for(var k=0;k<tds.length;k++){var m2=tds[k].textContent.trim().match(/^(\d+)\s*\/\s*(\d+)$/);if(m2&&+m2[2]<=1500){mt=m2;break;}}}
+if(mt)mer=+mt[1];
+var cap=0,ri=-1;tds.forEach(function(td,k){if(ri<0&&td.querySelector('.iron'))ri=k;});
+if(ri>-1&&tds[ri+1]){var cv=num(tds[ri+1].textContent);if(cv>=1000&&cv<=2000000)cap=cv;}
+out.push({id:q.dataset.id,name:t.replace(/\s*\(\d{1,3}\|\d{1,3}\).*$/,''),x:+c[1],y:+c[2],wood:num(w.textContent),stone:num(s.textContent),iron:num(i.textContent),mer:mer,cap:cap});
+});
+if(out.length)return out;
+var mp=await myMap(),parts=[],cur=null,walker=d.createTreeWalker(d.body,4,null),n;
+while((n=walker.nextNode())){var tx=n.nodeValue.replace(/\s+/g,' ').trim();if(!tx)continue;var cm=tx.match(/\((\d{1,3})\|(\d{1,3})\)\s*K\d+/);if(cm){cur={k:cm[1]+'|'+cm[2],t:[]};parts.push(cur);}else if(cur)cur.t.push(tx);}
+parts.forEach(function(pt){
+var v=mp[pt.k];if(!v)return;
+var s2=pt.t.join(' '),ri=s2.search(/Recursos/i),ci=s2.search(/Comerciantes/i),ai=s2.search(/Armaz/i);
+if(ri<0)return;
+var rs=nums(s2.slice(ri+8,ai>ri?ai:undefined)).slice(0,3);if(rs.length<3)return;
+var cap=ai>=0?(nums(s2.slice(ai+6))[0]||0):0;if(cap<1000)cap=0;
+var mer=ci>=0?(nums(s2.slice(ci+12))[0]||0):0;
+out.push({id:v.id,name:v.name,x:+pt.k.split('|')[0],y:+pt.k.split('|')[1],wood:rs[0],stone:rs[1],iron:rs[2],mer:mer,cap:cap});
+});
+return out;
+}
+
+async function lv(g){var o=cfg.group;cfg.group=g;try{return await loadVillages();}finally{cfg.group=o;}}
+function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y);}
+function compute(){
+var fill=Math.max(1,Math.min(100,+cfg.fill||100))/100,kp=Math.max(0,Math.min(90,+cfg.keep||0))/100;
+srcs.forEach(function(v){v.left=Math.max(0,(v.mer-(+cfg.reserve||0))*(+cfg.mcap||1000));RS.forEach(function(r,ri){v['s'+ri]=Math.max(0,v[r]-Math.floor((v.cap||0)*kp));});});
+var need=[0,0,0],avail=[0,0,0],miss=[0,0,0],ship={};
+srcs.forEach(function(v){for(var i=0;i<3;i++)avail[i]+=v['s'+i];});
+dests.forEach(function(t){RS.forEach(function(r,ri){t['d'+ri]=Math.max(0,Math.floor(t.cap*fill)-t[r]);need[ri]+=t['d'+ri];});});
+dests.slice().sort(function(a,b){return (b.d0+b.d1+b.d2)-(a.d0+a.d1+a.d2);}).forEach(function(t){
+RS.forEach(function(r,ri){
+var nd=t['d'+ri];if(nd<1)return;
+srcs.slice().sort(function(a,b){return dist(a,t)-dist(b,t);}).forEach(function(s){
+if(nd<1||s.left<1||s['s'+ri]<1)return;if(+cfg.maxd>0&&dist(s,t)>+cfg.maxd)return;
+var g=Math.floor(Math.min(nd,s['s'+ri],s.left));if(g<1)return;
+var k=s.id+'>'+t.id,o=ship[k]||(ship[k]={s:s,t:t,a:[0,0,0],st:''});o.a[ri]+=g;s['s'+ri]-=g;s.left-=g;nd-=g;
+});
+miss[ri]+=nd;
+});
+});
+var tm={};
+Object.keys(ship).forEach(function(k){var o=ship[k],tt=o.a[0]+o.a[1]+o.a[2];if(tt<Math.max(1,+cfg.min||1))return;o.tt=tt;var e=tm[o.t.id]||(tm[o.t.id]={t:o.t,ships:[],tot:[0,0,0],max:0});e.ships.push(o);for(var i=0;i<3;i++)e.tot[i]+=o.a[i];e.max=Math.max(e.max,dist(o.s,o.t));});
+targets=Object.keys(tm).map(function(k){var e=tm[k];e.ships.sort(function(a,b){return dist(a.s,a.t)-dist(b.s,b.t);});return e;}).sort(function(a,b){return (b.tot[0]+b.tot[1]+b.tot[2])-(a.tot[0]+a.tot[1]+a.tot[2]);});
+sum={need:need,avail:avail,miss:miss,nd:dests.length,ns:srcs.length};calc=true;
+}
+async function sendShip(o){
+var url='/game.php?village='+o.s.id+'&screen=market&ajaxaction=map_send&h='+game_data.csrf;
+var body=new URLSearchParams({target_id:o.t.id,wood:o.a[0],stone:o.a[1],iron:o.a[2]});
+var r=await fetch(url,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded','TribalWars-Ajax':'1'},body:body.toString()});
+var t=await r.text();
+if(/bot_check|botprotection|captcha/i.test(t)){var e0=Error('CAPTCHA: resolva no jogo e volte.');e0.pre=1;throw e0;}
+var j;try{j=JSON.parse(t);}catch(e){throw Error('Resposta inesperada: confira no jogo antes de repetir.');}
+var er=j.error||(j.response&&j.response.error);
+if(er){var e1=Error(String(er).replace(/<[^>]*>/g,''));e1.pre=1;throw e1;}
+return true;
+}
+async function runShips(list){
+if(busy)return;busy=true;stop=false;jjLock(1);
+var gap=1000/Math.max(.5,Math.min(8,+cfg.rate||4)),ok=0;
+for(var i=0;i<list.length;i++){
+if(stop)break;var o=list[i];if(o.st==='ok'||o.st==='?')continue;
+var t0=Date.now();o.st='...';draw(true);
+try{await sendShip(o);o.st='ok';o.s.mer=Math.max(0,o.s.mer-Math.ceil(o.tt/(+cfg.mcap||1000)));}
+catch(e){o.st=(e.pre?'err:':'?:')+e.message;msg='<span class="er">Parou: '+esc(e.message)+(e.pre?'':' (envio incerto, não será repetido sozinho)')+'</span>';draw();stop=true;break;}
+if(i%5===0)draw(true);
+await sleep(Math.max(0,gap-(Date.now()-t0)));
+}
+busy=false;jjLock(0);draw();
+}
+
+function allShips(){var a=[];targets.forEach(function(e){e.ships.forEach(function(o){a.push(o);});});return a;}
+function draw(soft){
+var h=css+'<div class="t"><span>📦 Encher Armazéns</span><button class="xx" id="jje-x">✕</button></div>';
+var opts=function(sel,zero){return '<option value="0">'+zero+'</option>'+groups.map(function(g){return '<option value="'+g.id+'"'+(sel==g.id?' selected':'')+'>'+esc(g.name)+'</option>';}).join('');};
+h+='<div class="h">Grupo que vai RECEBER (armazéns a encher)</div><select id="jje-d">'+opts(cfg.dest,'Escolha o grupo...')+'</select>';
+h+='<div class="h">Grupo que vai ENVIAR</div><select id="jje-s">'+opts(cfg.src,'Todas as outras aldeias')+'</select>';
+h+='<div class="g"><div><div class="h">Encher até (% do armazém)</div><input id="jje-f" inputmode="numeric" value="'+cfg.fill+'"></div><div><div class="h">Origem guarda (% do armazém)</div><input id="jje-k" inputmode="numeric" value="'+cfg.keep+'"></div>'+
+'<div><div class="h">Mercadores a reservar</div><input id="jje-r" inputmode="numeric" value="'+cfg.reserve+'"></div><div><div class="h">Distância máx. (0 = sem)</div><input id="jje-m" inputmode="numeric" value="'+cfg.maxd+'"></div>'+
+'<div><div class="h">Mín. por envio</div><input id="jje-n" inputmode="numeric" value="'+cfg.min+'"></div><div><div class="h">Envios por segundo</div><input id="jje-t" inputmode="decimal" value="'+cfg.rate+'"></div></div>';
+h+='<button class="go" id="jje-go">'+(calc?'🔄 Ler aldeias e recalcular':'📋 Ler aldeias e calcular')+'</button>';
+if(msg)h+='<div class="st">'+msg+'</div>';
+if(calc&&sum){
+h+='<table><tr><th></th>'+RN.map(function(n){return '<th>'+n+'</th>';}).join('')+'</tr>'+[['Falta nos destinos',sum.need],['Sobra nas origens',sum.avail],['Não coberto',sum.miss]].map(function(r){return '<tr><td>'+r[0]+'</td>'+r[1].map(function(v){return '<td>'+fmt(v)+'</td>';}).join('')+'</tr>';}).join('')+'</table>';
+var ships=allShips(),okn=ships.filter(function(o){return o.st==='ok';}).length,tw=0;ships.forEach(function(o){tw+=o.tt;});
+h+='<div class="st">'+sum.nd+' destinos · '+sum.ns+' origens · '+ships.length+' envios ('+fmt(tw)+' recursos) · enviados: '+okn+'</div>';
+if(ships.length){h+=busy?'<button class="rd" id="jje-stop">⏹ Parar</button>':'<button class="rd" id="jje-all">📦 '+(okn?'Continuar':'Enviar TUDO')+' ('+(ships.length-okn)+')</button>';}
+h+=targets.slice(0,80).map(function(e,i){
+var done=e.ships.filter(function(o){return o.st==='ok';}).length;
+return '<div class="tg"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div data-o="'+i+'" style="flex:1"><b>'+esc(e.t.name)+'</b> <small>('+e.t.x+'|'+e.t.y+')</small><br><small>'+e.ships.length+' origens · até '+e.max.toFixed(1)+' campos · '+fmt(e.tot[0])+' / '+fmt(e.tot[1])+' / '+fmt(e.tot[2])+'</small></div><button class="sm" data-t="'+i+'"'+(done===e.ships.length?' disabled':'')+'>'+(done===e.ships.length?'✔':'Enviar')+'</button></div>'+
+(open[i]?e.ships.map(function(o){var c=o.st==='ok'?'ok':(/^(err|\?)/.test(o.st)?'er':'');return '<div class="src '+c+'">'+esc(o.s.name)+' ('+o.s.x+'|'+o.s.y+') · '+dist(o.s,o.t).toFixed(1)+' · '+fmt(o.a[0])+'/'+fmt(o.a[1])+'/'+fmt(o.a[2])+(o.st==='ok'?' ✔':(o.st&&o.st!=='...'?' ✖ '+esc(o.st.replace(/^(err|\?):?/,'')):''))+'</div>';}).join(''):'')+'</div>';
+}).join('');
+h+='<div class="h" style="margin-top:8px">Toque no nome de um destino para ver as origens. Recursos que já estão a caminho não entram na conta.</div>';
+}
+h+='<button id="jje-dg" class="sm" style="width:100%;margin-top:6px">🔧 Copiar diagnóstico</button>';
+var sc=P.scrollTop;P.innerHTML=h;if(soft)P.scrollTop=sc;
+P.querySelector('#jje-x').onclick=function(){stop=true;P.remove();};
+function rd(){cfg.dest=+P.querySelector('#jje-d').value;cfg.src=+P.querySelector('#jje-s').value;cfg.fill=Math.max(1,Math.min(100,+P.querySelector('#jje-f').value||100));cfg.keep=Math.max(0,Math.min(90,+P.querySelector('#jje-k').value||0));cfg.reserve=Math.max(0,+P.querySelector('#jje-r').value||0);cfg.maxd=Math.max(0,+P.querySelector('#jje-m').value||0);cfg.min=Math.max(1,+P.querySelector('#jje-n').value||1);cfg.rate=Math.max(.5,Math.min(8,+String(P.querySelector('#jje-t').value).replace(',','.')||4));save();}
+P.querySelector('#jje-go').onclick=async function(){if(busy)return;rd();
+if(!cfg.dest){msg='Escolha o grupo que vai receber.';draw();return;}
+msg='Lendo as aldeias...';draw();
+try{dests=await lv(cfg.dest);if(!dests.length)throw Error('Não consegui ler as aldeias do grupo de destino.');
+if(dests.some(function(v){return !v.cap;}))throw Error('Não consegui ler a capacidade do armazém. Use o diagnóstico e cole aqui.');
+var all=await lv(cfg.src),ids={};dests.forEach(function(v){ids[v.id]=1;});srcs=all.filter(function(v){return !ids[v.id];});
+if(!srcs.length)throw Error('Nenhuma aldeia de origem (fora do grupo de destino).');
+compute();msg='';}catch(e){calc=false;msg='<span class="er">'+esc(e.message)+'</span>';}
+draw();};
+var dgb=P.querySelector('#jje-dg');if(dgb)dgb.onclick=function(){jjDiag('encher | destinos '+dests.length+' | com armazem '+dests.filter(function(v){return v.cap;}).length+' | origens '+srcs.length,lastHtml);};
+var ab=P.querySelector('#jje-all');if(ab)ab.onclick=function(){runShips(allShips());};
+var sb=P.querySelector('#jje-stop');if(sb)sb.onclick=function(){stop=true;};
+P.querySelectorAll('button[data-t]').forEach(function(b){b.onclick=function(){runShips(targets[+b.dataset.t].ships);};});
+P.querySelectorAll('div[data-o]').forEach(function(d){d.onclick=function(){open[d.dataset.o]=!open[d.dataset.o];draw(true);};});
+}
+draw();
+loadGroups().then(function(){if(!calc&&!busy)draw();});
 }
 
 function jjContador(){
@@ -999,6 +1565,19 @@ var std={10:a.concat(b,c),11:a.concat(b,c,['militia']),12:a.concat(['archer'],b,
 return std[n]||names;
 }
 
+var JJLK=0,JJLKT=null;
+function jjLock(on){
+var D=document,el=D.getElementById('jjlock');
+if(on)JJLK++;else JJLK=Math.max(0,JJLK-1);
+if(JJLK>0){
+if(!el){el=D.createElement('div');el.id='jjlock';el.style.cssText='position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:99990;background:rgba(0,0,0,.4);touch-action:none';
+el.innerHTML='<button id="jjlock-b" style="position:absolute;top:2px;left:2px;min-height:26px;padding:0 8px;background:#161b22;color:#e6edf3;border:1px solid #f85149;border-radius:8px;font:bold 11px Verdana,sans-serif">\ud83d\udd12 Tela travada \u00b7 toque aqui para destravar</button>';
+['click','touchstart','touchmove','pointerdown','wheel'].forEach(function(e){el.addEventListener(e,function(ev){if(ev.target&&ev.target.id==='jjlock-b')return;ev.preventDefault();ev.stopPropagation();},{passive:false});});
+D.body.appendChild(el);el.querySelector('#jjlock-b').onclick=function(){JJLK=0;jjLock(0);};}
+clearTimeout(JJLKT);JJLKT=setTimeout(function(){JJLK=0;jjLock(0);},900000);
+}else{if(el)el.remove();clearTimeout(JJLKT);}
+}
+
 
 async function jjN1P(){if(typeof game_data=='undefined'){alert('Abra no Tribal Wars');return;}const I='jjn1',B=game_data.link_base_pure,U=(v,t)=>B.replace(/village=\d+/,'village='+v)+t,S=m=>new Promise(r=>setTimeout(r,m)),P=new DOMParser(),KS='jjn1_'+game_data.world+'_'+game_data.player.id;document.getElementById(I)?.remove();const X=document.createElement('div');X.id=I;X.innerHTML='<style>#jjn1{position:fixed;top:40px;left:50%;transform:translateX(-50%);z-index:99999;width:min(620px,98vw);max-height:86vh;display:flex;flex-direction:column;background:#0d1117f0;color:#e6edf3;border:1px solid #2ea04366;border-radius:12px;font:14px Verdana,sans-serif}#jjn1 header{flex-wrap:wrap;display:flex;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid #30363d}#jjn1 header b{flex:1;color:#3fb950}#jjn1 button{background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:8px;padding:9px 12px;min-height:42px;font-size:14px;cursor:pointer}#jjn1 .cf{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px 10px;border-bottom:1px solid #30363d}#jjn1 .cf input[type=number]{width:80px;min-height:42px;font-size:14px;background:#161b22;color:#e6edf3;border:1px solid #30363d;border-radius:8px;padding:6px}#jjn1 input[type=checkbox]{width:22px;height:22px}#jjn1 .br{height:4px;background:#30363d}#jjn1 .br i{display:block;height:100%;width:0;background:#3fb950}#jjn1 .st{padding:6px 10px;color:#8b949e}#jjn1 .st.w{color:#d29922;font-weight:bold}#jjn1 .ls{overflow:auto;padding:0 8px 8px}#jjn1 table{width:100%;border-collapse:collapse}#jjn1 td,#jjn1 th{padding:5px;border-bottom:1px solid #21262d;text-align:left}#jjn1 th{position:sticky;top:0;background:#161b22;color:#8b949e}#jjn1 tr.u td{background:#2ea04326}#jjn1 tr.u .c{color:#3fb950;font-weight:bold}#jjn1 a{color:#58a6ff}#jjn1 .d{display:none;font-size:11px;color:#8b949e}#jjn1.g .d{display:block}#jjn1 .ac button{margin:3px 1px;padding:10px 10px}#jjn1 .ac .rc{background:#238636;border-color:#2ea043}#jjn1 .ac .rc:disabled{opacity:.5}#jjn1 .ok{color:#3fb950}#jjn1 .wa{color:#d29922}#jjn1 label{font-size:13px;color:#8b949e;display:flex;gap:6px;align-items:center}</style><header><b>👑 Nobre por 1 Pacote</b><label><input type="checkbox" id="jj1s" checked> só 1</label><button id="jj1d">🔍</button><button id="jj1x">✕</button></header><div class="cf"><label>Começar na nº</label><input type="number" id="jj1n" min="1" value="1"><span id="jj1q" style="color:#8b949e"></span><button id="jj1g">▶ Iniciar</button><button id="jj1z" disabled>⏸ Pausar</button><button id="jj1r" title="Apaga o progresso salvo e busca a lista de aldeias de novo">🔄 Nova busca</button></div><div class="br"><i id="jj1p"></i></div><div class="st" id="jj1t">Carregando…</div><div class="ls"><table><thead><tr><th>#</th><th>Aldeia</th><th>Coord</th><th>Custo</th><th>Ações</th></tr></thead><tbody id="jj1b"></tbody></table></div>';document.body.appendChild(X);const E=s=>document.getElementById('jj1'+s),T=(t,w)=>{E('t').innerHTML=t;E('t').className='st'+(w?' w':'');};let Z=1,run=0,A=[],R=[],pos=0;const save=()=>{try{localStorage.setItem(KS,JSON.stringify({t:Date.now(),A,R,n:pos}));}catch(e){}};const clr=()=>{try{localStorage.removeItem(KS);}catch(e){}};const bar=()=>{E('p').style.width=(A.length?pos/A.length*100:0)+'%';E('q').textContent='de '+A.length;};E('x').onclick=()=>{Z=1;if(run)save();X.remove();};E('d').onclick=()=>X.classList.toggle('g');function D(){const o=E('s').checked,F=R.filter(r=>r.a&&(!o||r.bp>0||r.c===1||r.st)).sort((a,b)=>(a.c??999)-(b.c??999));E('b').innerHTML=F.map(r=>'<tr class="'+(r.bp>0||r.c===1?'u':'')+'"><td>'+(r.i+1)+'</td><td><a href="'+U(r.id,'snob')+'" target="_blank">'+r.n+'</a><div class="d">'+((r.t||[]).join('<br>')||'(sem custo)')+'</div></td><td>'+r.k+'</td><td class="c">'+(r.c??'?')+(r.bp>1?' ('+r.bp+'x)':'')+'</td><td class="ac">'+(r.st?'<span class="'+(r.st[0]=='✅'?'ok':'wa')+'">'+r.st+'</span> ':'')+(r.h&&(r.bp>0||r.c===1)?'<button class="rc" data-r="'+r.id+'">👑 Recrutar</button>':'')+'<button data-o="'+r.id+'" title="Abrir a Academia em nova aba">↗ Abrir</button></td></tr>').join('')||'<tr><td colspan="5" style="color:#8b949e">'+(o?'Nenhuma aldeia a 1 pacote (ainda).':'Nada encontrado.')+'</td></tr>';}function L(h){const d=P.parseFromString(h,'text/html'),ar=d.querySelector('#content_value')||d.body,x=ar.textContent.replace(/\s+/g,' ').toLowerCase();const m=x.match(/custo\s*-\s*pr[oó]ximo nobre:?\s*([\d.]+)\s*x/),g=x.match(/a bom pre[cç]o:?\s*(\d+)/),q=x.match(/nobres em produ[cç][aã]o:?\s*(\d+)/),j=x.indexOf('custo'),k=ar.querySelector('a[href*="action=train"]');return{c:m?+m[1].replace(/\./g,''):null,bp:g?+g[1]:0,np:q?+q[1]:null,t:j<0?[]:['…'+x.slice(j,j+90)+'…'],a:/academia/.test(x)&&!!m,h:k?k.getAttribute('href'):null};}const BOT=h=>/bot_check|botprotection|captcha/i.test(h);async function G(u){for(let k=0;k<3;k++){const c=new AbortController(),t=setTimeout(()=>c.abort(),15000);try{const r=await fetch(u,{credentials:'same-origin',signal:c.signal});const h=await r.text();clearTimeout(t);return h;}catch(e){clearTimeout(t);if(k==2)throw e;await S(2000);}}}E('b').onclick=async ev=>{const b=ev.target.closest('button');if(!b)return;if(b.dataset.o){window.open(U(b.dataset.o,'snob'),'_blank');return;}const r=R.find(z=>z.id==b.dataset.r);if(!r||!r.h)return;if(!confirm('Recrutar 1 nobre em '+r.n+' ('+r.k+') por '+(r.c??'?')+' pacote(s)?'))return;b.disabled=true;b.textContent='…';try{const a=r.np;await fetch(r.h,{credentials:'same-origin'});await S(300);Object.assign(r,L(await G(U(r.id,'snob'))));r.st=(a!=null&&r.np>a)?'✅ Recrutado':'⚠️ Confira';save();}catch(e){r.st='⚠️ Erro';}D();};E('s').onchange=D;async function lista(){A=[];try{const h=await G(U(game_data.village.id,'overview_villages&mode=prod&page=-1'));const d=P.parseFromString(h,'text/html');d.querySelectorAll('span.quickedit-vn[data-id]').forEach(s=>{const x=s.textContent.trim(),m=x.match(/(\d{1,3})\|(\d{1,3})/);A.push({id:s.dataset.id,n:x.replace(/\s*\(\d{1,3}\|\d{1,3}\).*$/,''),k:m?m[0]:'?'});});}catch(e){}if(!A.length){try{(await G('/map/village.txt')).split('\n').forEach(l=>{const p=l.split(',');if(p[4]==game_data.player.id)A.push({id:p[0],n:decodeURIComponent(p[1].replace(/\+/g,' ')),k:p[2]+'|'+p[3]});});}catch(e){}}A.forEach((v,i)=>v.i=i);}async function go(){if(run)return;let from=Math.max(1,parseInt(E('n').value)||1)-1;if(from>=A.length){T('Número maior que o total ('+A.length+').',1);return;}R=R.filter(r=>r.i<from);Z=0;run=1;E('g').disabled=true;E('z').disabled=false;D();for(let n=from;n<A.length&&!Z;n++){const v=A[n];pos=n;E('n').value=n+1;T('Lendo '+(n+1)+'/'+A.length+': '+v.n+' ('+v.k+')'); let h=null;try{h=await G(U(v.id,'snob'));  if(h&&BOT(h)){Z=1;pos=n;save();run=0;E('g').disabled=false;E('z').disabled=true;E('n').value=n+1;D();T('⏸ Captcha na nº '+(n+1)+'. Pausado.',1);return;}  R.push({...v,...L(h)});}catch(e){R.push({...v,c:null,bp:0,t:['erro: '+e.message],a:1,h:null});} pos=n+1;bar();save();if(n%5==4)D();await S((n+1)%100==0?5000:350);}run=0;E('g').disabled=false;E('z').disabled=true;D();if(pos>=A.length){E('n').value=1;const u=R.filter(r=>r.bp>0||r.c===1).length,s=R.filter(r=>r.a&&r.c===null).length;T('✅ Pronto: '+A.length+' aldeias, '+u+' com nobre a 1 pacote.'+(s?' ('+s+' sem custo lido — use 🔍)':''));save();}else{E('n').value=pos+1;T('⏸ Parado na nº '+(pos+1)+' de '+A.length+'. Clique ▶ para continuar.',1);}}E('g').onclick=go;E('z').onclick=()=>{Z=1;};E('r').onclick=async()=>{if(run)return;clr();R=[];pos=0;E('n').value=1;D();T('Buscando aldeias…');await lista();bar();if(!A.length){T('Não achei suas aldeias.',1);return;}go();};let sv=null;try{sv=JSON.parse(localStorage.getItem(KS)||'null');}catch(e){}if(sv&&sv.A&&sv.A.length&&Date.now()-sv.t<12*3600e3&&sv.n<sv.A.length){A=sv.A;R=sv.R||[];pos=sv.n;E('n').value=pos+1;bar();D();T('⏸ A última busca parou na nº '+(pos+1)+' de '+A.length+'. Clique ▶ para continuar (ou mude o número / 🔄 nova busca).',1);}else{if(sv&&sv.A&&sv.n>=sv.A.length&&Date.now()-sv.t<3600e3){A=sv.A;R=sv.R||[];pos=A.length;bar();D();T('Resultado da última busca (há '+Math.round((Date.now()-sv.t)/6e4)+' min). Use 🔄 para buscar de novo.');} else{T('Buscando aldeias…');await lista();bar();if(!A.length){T('Não achei suas aldeias.',1);return;}go();}}}
 try{
@@ -1007,8 +1586,8 @@ var ar=sessionStorage.getItem('JJ_SCRIPTS_AUTORUN');
 }catch(e){}
 
 var M=document.createElement('div');M.id='jjmob';
-M.innerHTML='<style>#jjmob{max-height:92vh;overflow:auto;position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:99999;width:min(420px,94vw);background:#0d1117f2;color:#e6edf3;border:1px solid #3ff6;border-radius:14px;padding:12px;font:15px Verdana,sans-serif;box-sizing:border-box;box-shadow:0 8px 30px #000a}#jjmob .lg{text-align:center}#jjmob .lg img{height:64px;max-width:100%}#jjmob .tt{text-align:center;font-weight:bold;color:#3ff;margin:4px 0 10px;letter-spacing:1px}#jjmob button{display:block;width:100%;box-sizing:border-box;min-height:58px;margin:8px 0;background:#161b22;color:#e6edf3;border:1px solid #3ff6;border-radius:12px;font:bold 16px Verdana,sans-serif;text-align:left;padding:10px 14px}#jjmob button small{display:block;font:12px Verdana,sans-serif;color:#8b949e;margin-top:3px}#jjmob button.x{min-height:46px;text-align:center;border-color:#30363d;color:#8b949e}</style><div class="lg"><img src="'+LOGO+'" onerror="this.onerror=null;this.src=\''+LOGO2+'\'"></div><div class="tt">JJ MOBILE v2.6</div><button data-t="mapa">🗺️ Mapa JJ<small>Cores por grupo, sirene, mover aldeias e coletar coordenadas</small></button><button data-t="pal">☠️ Matar Paladino<small>Paladino + escolta para a defesa</small></button><button data-t="n1p">👑 Nobre por 1 Pacote<small>Lista as aldeias e recruta com 1 toque</small></button><button data-t="env">🚚 Enviar Recursos<small>Proporção de cunhagem; segure para enviar tudo</small></button><button data-t="apo">🛡️ Apoio em Massa<small>Divide tropas totais entre as aldeias do grupo</small></button><button data-t="cnt">📊 Contador de Tropas<small>Em casa, em trânsito, apoio e total</small></button><button class="x" data-t="x">✕ Fechar</button>';
+M.innerHTML='<style>#jjmob{max-height:92vh;overflow:auto;position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:99999;width:min(420px,94vw);background:#0d1117f2;color:#e6edf3;border:1px solid #3ff6;border-radius:14px;padding:12px;font:15px Verdana,sans-serif;box-sizing:border-box;box-shadow:0 8px 30px #000a}#jjmob .lg{text-align:center}#jjmob .lg img{height:64px;max-width:100%}#jjmob .tt{text-align:center;font-weight:bold;color:#3ff;margin:4px 0 10px;letter-spacing:1px}#jjmob button{display:block;width:100%;box-sizing:border-box;min-height:58px;margin:8px 0;background:#161b22;color:#e6edf3;border:1px solid #3ff6;border-radius:12px;font:bold 16px Verdana,sans-serif;text-align:left;padding:10px 14px}#jjmob button small{display:block;font:12px Verdana,sans-serif;color:#8b949e;margin-top:3px}#jjmob button.x{min-height:46px;text-align:center;border-color:#30363d;color:#8b949e}</style><div class="lg"><img src="'+LOGO+'" onerror="this.onerror=null;this.src=\''+LOGO2+'\'"></div><div class="tt">JJ MOBILE v3.1</div><button data-t="mapa">🗺️ Mapa JJ<small>Cores por grupo, sirene, mover aldeias e coletar coordenadas</small></button><button data-t="pal">☠️ Matar Paladino<small>Paladino + escolta para a defesa</small></button><button data-t="n1p">👑 Nobre por 1 Pacote<small>Lista as aldeias e recruta com 1 toque</small></button><button data-t="env">🚚 Enviar Recursos<small>Proporção de cunhagem; segure para enviar tudo</small></button><button data-t="apo">🛡️ Apoio em Massa<small>Divide tropas totais entre as aldeias do grupo</small></button><button data-t="bal">⚖️ Balanceador de Recursos<small>Equilibra madeira, argila e ferro entre suas aldeias</small></button><button data-t="fil">🔎 Filtro de Apoio<small>Retirar tropas fora ou devolver apoios, com filtro</small></button><button data-t="cole">🧺 Coleta em Massa<small>Divide as tropas entre as 4 coletas de cada aldeia</small></button><button data-t="enc">📦 Encher Armazéns<small>Manda recursos para um grupo até o armazém ficar cheio</small></button><button data-t="cnt">📊 Contador de Tropas<small>Em casa, em trânsito, apoio e total</small></button><button class="x" data-t="x">✕ Fechar</button>';
 document.body.appendChild(M);
-M.querySelectorAll('button').forEach(function(b){b.onclick=function(){M.remove();var t=b.dataset.t;if(t==='mapa')jjMapaJJ();else if(t==='pal')jjMatarPaladino();else if(t==='env')jjEnviar();else if(t==='apo')jjApoio();else if(t==='cnt')jjContador();else if(t==='n1p')jjN1P();};});
+M.querySelectorAll('button').forEach(function(b){b.onclick=function(){M.remove();var t=b.dataset.t;if(t==='mapa')jjMapaJJ();else if(t==='pal')jjMatarPaladino();else if(t==='env')jjEnviar();else if(t==='apo')jjApoio();else if(t==='bal')jjBalanceador();else if(t==='fil')jjFiltroApoio();else if(t==='cole')jjColeta();else if(t==='enc')jjEncher();else if(t==='cnt')jjContador();else if(t==='n1p')jjN1P();};});
 
 })();

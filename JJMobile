@@ -1,4 +1,4 @@
-/* JJ Mobile v3.10 - Mapa JJ + Matar Paladino + Nobre por 1 Pacote + Enviar + Contador (versao para celular) */
+/* JJ Mobile v3.11 - Mapa JJ + Matar Paladino + Nobre por 1 Pacote + Enviar + Contador (versao para celular) */
 (function(){
 var gd=window.game_data;
 if(!gd){alert('Abra o JJ Mobile dentro do Tribal Wars.');return;}
@@ -728,7 +728,7 @@ var WS=1,US=1,spdOk=false;
 var SUP=['spear','sword','archer','spy','light','marcher','heavy'];
 var groups=[],vills=[],units=[],plan=[],msg='',step=1,state={},running=false,stop=false;
 var P=D.createElement('div');P.id='jjapo';D.body.appendChild(P);
-var css='<style>#jjapo{position:fixed;top:30px;left:50%;transform:translateX(-50%);z-index:99999;width:min(460px,98vw);max-height:calc(100vh - 170px);overflow:auto;background:#0d1117f2;color:#e6edf3;border:1px solid #58a6ff66;border-radius:12px;font:14px Verdana,sans-serif;padding:10px;box-sizing:border-box}#jjapo .t{display:flex;justify-content:space-between;align-items:center;font-weight:bold;color:#58a6ff;font-size:15px}#jjapo .h{color:#8b949e;font-size:12px;margin-top:6px}#jjapo input,#jjapo select{width:100%;box-sizing:border-box;min-height:44px;background:#161b22;color:#e6edf3;border:1px solid #30363d;border-radius:8px;font:15px Verdana,sans-serif;padding:6px;margin:3px 0 6px}#jjapo button{box-sizing:border-box;min-height:46px;background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:10px;font:bold 14px Verdana,sans-serif}#jjapo button.go{background:#238636;border-color:#2ea043;width:100%;margin-top:6px}#jjapo button.rd{background:#b8261a;border-color:#f85149;width:100%;margin-top:6px}#jjapo .xx{width:48px;min-height:38px}#jjapo .g{display:grid;grid-template-columns:1fr 1fr;gap:6px}#jjapo .u{display:flex;justify-content:space-between;border-top:1px solid #21262d;padding:6px 2px}#jjapo .u b{color:#7ee787}#jjapo .st{margin:8px 0;color:#d29922}#jjapo .ok{color:#7ee787}#jjapo .er{color:#f85149}#jjapo .sc{max-height:30vh;overflow:auto;font-size:12px;border-top:1px solid #21262d;margin-top:6px}#jjapo .sc div{padding:3px 0;border-bottom:1px solid #161b22}</style>';
+var css='<style>#jjapo{position:fixed;top:30px;left:50%;transform:translateX(-50%);z-index:99999;width:min(460px,98vw);max-height:calc(100vh - 170px);overflow:auto;background:#0d1117f2;color:#e6edf3;border:1px solid #58a6ff66;border-radius:12px;font:14px Verdana,sans-serif;padding:10px;box-sizing:border-box}#jjapo .t{display:flex;justify-content:space-between;align-items:center;font-weight:bold;color:#58a6ff;font-size:15px}#jjapo .h{color:#8b949e;font-size:12px;margin-top:6px}#jjapo input,#jjapo select,#jjapo textarea{width:100%;box-sizing:border-box;min-height:44px;background:#161b22;color:#e6edf3;border:1px solid #30363d;border-radius:8px;font:15px Verdana,sans-serif;padding:6px;margin:3px 0 6px}#jjapo button{box-sizing:border-box;min-height:46px;background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:10px;font:bold 14px Verdana,sans-serif}#jjapo button.go{background:#238636;border-color:#2ea043;width:100%;margin-top:6px}#jjapo button.rd{background:#b8261a;border-color:#f85149;width:100%;margin-top:6px}#jjapo .xx{width:48px;min-height:38px}#jjapo textarea{min-height:110px}#jjapo .al{color:#7ee787;text-decoration:underline;display:inline-block;padding:5px 0}#jjapo .ea{font-size:12px;min-height:16px;color:#58a6ff}#jjapo .g{display:grid;grid-template-columns:1fr 1fr;gap:6px}#jjapo .u{display:flex;justify-content:space-between;border-top:1px solid #21262d;padding:6px 2px}#jjapo .u b{color:#7ee787}#jjapo .st{margin:8px 0;color:#d29922}#jjapo .ok{color:#7ee787}#jjapo .er{color:#f85149}#jjapo .sc{max-height:30vh;overflow:auto;font-size:12px;border-top:1px solid #21262d;margin-top:6px}#jjapo .sc div{padding:3px 0;border-bottom:1px solid #161b22}</style>';
 async function getText(u){var r=await fetch(u,{credentials:'same-origin'});return r.text();}
 async function loadGroups(){
 try{var j=JSON.parse(await getText('/game.php?village='+game_data.village.id+'&screen=groups&mode=overview&ajax=load_group_menu'));
@@ -773,40 +773,59 @@ var dl=Date.UTC(y,mo,da,+m[4],+m[5],+(m[6]||0));
 if(!m[1]&&dl<=now){dl+=86400000;tom=true;}
 return{ms:dl,tom:tom};
 }
-function dest(){var m=String(cfg.dest).match(/(\d{1,3})\D+(\d{1,3})/);return m?{x:+m[1],y:+m[2]}:null;}
-function avail(v,u){return Math.max(0,(v.u[u]||0)-(+cfg.keep||0)*0);}
+function dests(){
+var t=String(cfg.dest),out=[],seen={},m,re=/(\d{1,3})\s*\|\s*(\d{1,3})/g;
+function add(x,y){var k=x+'|'+y;if(!seen[k]){seen[k]=1;out.push({x:x,y:y,k:k});}}
+while((m=re.exec(t)))add(+m[1],+m[2]);
+if(!out.length&&(m=t.trim().match(/^(\d{1,3})\D+(\d{1,3})$/)))add(+m[1],+m[2]);
+return out;
+}
+function sources(){var k={};dests().forEach(function(d){k[d.k]=1;});return vills.filter(function(v){return !k[v.x+'|'+v.y];});}
+function can(v,u,keep){return Math.floor((v.u[u]||0)*(100-Math.max(0,Math.min(90,+keep||0)))/100);}
+function sumU(n){var s=0;for(var u in n)s+=n[u];return s;}
 function makePlan(){
-var dt=dest(),vs=vills.filter(function(v){return !dt||!(v.x===dt.x&&v.y===dt.y);});
+var ds=dests(),vs=sources(),D0=ds.length;
 state.info='';state.late=0;
 var slow=0;units.forEach(function(u){if(+cfg.need[u]>0)slow=Math.max(slow,BASE[u]||0);});
-var now=srvNow(),dlp=null;
-vs.forEach(function(v){v.d=Math.hypot(v.x-dt.x,v.y-dt.y);v.tt=v.d*slow*60000/(WS*US);v.arr=now==null?0:now+v.tt;});
+var now=srvNow(),lim=null,dlp=null;
 if(String(cfg.dl).trim()){
 if(now==null)state.info='Não achei o relógio do servidor na página; ignorei o horário.';
-else{dlp=parseDl(cfg.dl,now);
-if(!dlp)state.info='Horário inválido. Use HH:MM:SS (ou DD/MM HH:MM:SS).';
-else{var lim=dlp.ms-(+cfg.margin||0)*1000,b4=vs.length;vs=vs.filter(function(v){return v.arr<=lim;});state.late=b4-vs.length;
-state.info='Chegar até '+fmtT(dlp.ms)+(dlp.tom?' (amanhã)':'')+' · '+vs.length+' aldeias chegam a tempo, '+state.late+' não chegam'+(spdOk?'':' · ⚠️ não li a velocidade do mundo, assumi 1');}}}
-var per={};vs.forEach(function(v){per[v.id]={v:v,send:{}};});
-var short=[];
+else{dlp=parseDl(cfg.dl,now);if(!dlp)state.info='Horário inválido. Use HH:MM:SS (ou DD/MM HH:MM:SS).';else lim=dlp.ms-(+cfg.margin||0)*1000;}}
+function dist(v,k){return Math.hypot(v.x-ds[k].x,v.y-ds[k].y);}
+var all=vs.length;
+vs=vs.map(function(v){var o={v:v,r:[],a:{},g:{},to:{}};ds.forEach(function(d,k){if(lim==null||now+dist(v,k)*slow*60000/(WS*US)<=lim)o.r.push(k);});return o;}).filter(function(o){return o.r.length;});
+if(dlp){state.late=all-vs.length;state.info='Chegar até '+fmtT(dlp.ms)+(dlp.tom?' (amanhã)':'')+' · '+vs.length+' aldeias chegam a tempo, '+state.late+' não chegam'+(spdOk?'':' · ⚠️ não li a velocidade do mundo, assumi 1');}
+var short=[],quota=ds.map(function(){return{};}),min=Math.max(1,+cfg.minTot||1);
 units.forEach(function(u){
 var need=+cfg.need[u]||0;if(!need)return;
-var keepPct=Math.max(0,Math.min(90,+cfg.keep||0))/100;
-var av=vs.map(function(v){return{v:v,a:Math.floor((v.u[u]||0)*(1-keepPct))};}),tot=av.reduce(function(s,x){return s+x.a;},0);
+var tot=0;vs.forEach(function(o){o.a[u]=can(o.v,u,cfg.keep);tot+=o.a[u];});
 if(tot<need)short.push(NAMES[u]+': tem '+fmt(tot)+' de '+fmt(need));
 var want=Math.min(need,tot),given=0;
-av.forEach(function(x){x.g=tot?Math.floor(want*x.a/tot):0;given+=x.g;});
+vs.forEach(function(o){o.g[u]=tot?Math.floor(want*o.a[u]/tot):0;given+=o.g[u];});
 var rest=want-given;
-av.slice().sort(function(a,b){return (b.a-b.g)-(a.a-a.g);}).forEach(function(x){if(rest>0&&x.g<x.a){x.g++;rest--;}});
-av.forEach(function(x){if(x.g>0)per[x.v.id].send[u]=x.g;});
+vs.slice().sort(function(p,q){return (q.a[u]-q.g[u])-(p.a[u]-p.g[u]);}).forEach(function(o){if(rest>0&&o.g[u]<o.a[u]){o.g[u]++;rest--;}});
+ds.forEach(function(d,k){quota[k][u]=Math.floor(want/D0)+(k<want%D0?1:0);});
 });
-plan=Object.keys(per).map(function(k){return per[k];}).filter(function(p){var s=0;for(var u in p.send)s+=p.send[u];return s>=Math.max(1,+cfg.minTot||1);});
-plan.forEach(function(p){p.st='';});
-if(cfg.order==='far')plan.sort(function(a,b){return b.v.d-a.v.d;});else if(cfg.order==='near')plan.sort(function(a,b){return a.v.d-b.v.d;});
+function put(o,rem){
+for(;;){
+var bk=-1,ba=0,bd=0;
+o.r.forEach(function(k){var t=0;for(var u in rem)t+=Math.min(rem[u],quota[k][u]);if(!t||(t<min&&!o.to[k]))return;var d=dist(o.v,k);if(t>ba||(t===ba&&d<bd)){bk=k;ba=t;bd=d;}});
+if(bk<0)return;
+var s=o.to[bk]||(o.to[bk]={});
+for(var u in rem){var n=Math.min(rem[u],quota[bk][u]);if(n>0){s[u]=(s[u]||0)+n;rem[u]-=n;quota[bk][u]-=n;}}
+}
+}
+var seq=vs.slice().sort(function(p,q){return p.r.length-q.r.length||sumU(q.g)-sumU(p.g);});
+seq.forEach(function(o){put(o,Object.assign({},o.g));});
+seq.forEach(function(o){var l={};for(var u in o.a){l[u]=o.a[u];for(var k in o.to)l[u]-=o.to[k][u]||0;}put(o,l);});
+plan=[];
+vs.forEach(function(o){Object.keys(o.to).forEach(function(k){
+var sl=0;for(var u in o.to[k])sl=Math.max(sl,BASE[u]||0);
+var d=dist(o.v,k);plan.push({v:o.v,dt:ds[k],d:d,arr:now==null?0:now+d*sl*60000/(WS*US),send:o.to[k],st:''});});});
+if(cfg.order==='far')plan.sort(function(a,b){return b.d-a.d;});else if(cfg.order==='near')plan.sort(function(a,b){return a.d-b.d;});
 return short;
 }
-function sum(p){var s=0;for(var u in p.send)s+=p.send[u];return s;}
-function lineTxt(p){return (p.v.d!=null?'['+p.v.d.toFixed(1)+' campos'+(p.v.arr?' · chega '+fmtT(p.v.arr).slice(0,8):'')+'] ':'')+ Object.keys(p.send).map(function(u){return fmt(p.send[u])+' '+(NAMES[u]||u).toLowerCase();}).join(', ');}
+function lineTxt(p){return '['+p.d.toFixed(1)+' campos'+(p.arr?' · chega '+fmtT(p.arr).slice(0,8):'')+'] '+Object.keys(p.send).map(function(u){return fmt(p.send[u])+' '+(NAMES[u]||u).toLowerCase();}).join(', ');}
 async function sendOne(p,dt){
 var h=game_data.csrf||'',pl=function(o){var b=new URLSearchParams();Object.keys(o).forEach(function(k){b.append(k,o[k]);});return b.toString();};
 var f={template_id:'',source_village:p.v.id,x:dt.x,y:dt.y,target_type:'coord',support:'Apoiar',h:h};
@@ -826,12 +845,12 @@ if(e2&&e2.textContent.trim())throw Error(e2.textContent.trim().replace(/\s+/g,' 
 return true;
 }
 async function runAll(){
-var dt=dest();if(!dt||running)return;running=true;stop=false;jjLock(1);
+if(!plan.length||running)return;running=true;stop=false;jjLock(1);
 var gap=Math.max(120,1000/Math.max(.5,Math.min(8,+cfg.rate||2)));
 for(var i=0;i<plan.length;i++){
 if(stop)break;var p=plan[i];if(p.st==='ok'||p.st==='?')continue;
 var t0=Date.now();p.st='...';draw();
-try{await sendOne(p,dt);p.st='ok';}
+try{await sendOne(p,p.dt);p.st='ok';for(var u in p.send)p.v.u[u]=Math.max(0,(p.v.u[u]||0)-p.send[u]);}
 catch(e){if(e.pre){p.st='err:'+e.message;}else{p.st='?:'+e.message;}draw();stop=true;break;}
 draw();var el=Date.now()-t0;await wait(Math.max(0,gap-el));
 }
@@ -843,14 +862,14 @@ function draw(){
 var h=css+'<div class="t"><span>🛡️ Apoio em Massa</span><button class="xx" id="jja-x">✕</button></div>';
 if(step===1){
 h+='<div class="h">Grupo de aldeias que vão enviar</div><select id="jja-g"><option value="0">Todas as aldeias</option>'+groups.map(function(g){return '<option value="'+g.id+'"'+(cfg.group==g.id?' selected':'')+'>'+esc(g.name)+'</option>';}).join('')+'</select>';
-h+='<div class="h">Coordenada de destino (x|y)</div><input id="jja-d" inputmode="text" placeholder="500|500" value="'+esc(cfg.dest)+'">';
+h+='<div class="h">Aldeias que vão receber (cole uma ou várias coordenadas)</div><textarea id="jja-d" placeholder="500|500 501|502 503|499">'+esc(cfg.dest)+'</textarea><div class="ea" id="jja-dn"></div>';
 h+='<button class="go" id="jja-n">Continuar ›</button>';
 if(msg)h+='<div class="st">'+msg+'</div>';
 }else{
-var tot={};units.forEach(function(u){tot[u]=vills.reduce(function(s,v){return s+(v.u[u]||0);},0);});
-h+='<div class="h">'+vills.length+' aldeias no grupo · destino <b>'+esc(cfg.dest)+'</b><br>Mundo '+esc(game_data.world)+(spdOk?' · velocidade '+WS+' · tropas '+US:' · velocidade ainda não lida')+'</div>';
-h+='<div class="h" style="margin-top:8px">Quanto enviar no total (disponível em casa ao lado)</div><div class="g">';
-units.forEach(function(u){h+='<div><div class="h">'+NAMES[u]+' <span style="color:#7ee787">('+fmt(tot[u])+')</span></div><input data-u="'+u+'" inputmode="numeric" value="'+(cfg.need[u]||'')+'" placeholder="0"></div>';});
+var ds=dests(),nd=ds.length;
+h+='<div class="h">'+sources().length+' aldeias enviando · <b>'+nd+' aldeia'+(nd>1?'s':'')+' recebendo</b>: '+esc(ds.slice(0,6).map(function(d){return d.k;}).join(' '))+(nd>6?' ...':'')+'<br>Mundo '+esc(game_data.world)+(spdOk?' · velocidade '+WS+' · tropas '+US:' · velocidade ainda não lida')+'</div>';
+h+='<div class="h" style="margin-top:8px">Total a enviar, somando todos os destinos. Em verde, o que você tem disponível: toque para usar tudo.</div><div class="g">';
+units.forEach(function(u){h+='<div><div class="h">'+NAMES[u]+'<br><span class="al" data-all="'+u+'"></span></div><input data-u="'+u+'" inputmode="numeric" value="'+(cfg.need[u]||'')+'" placeholder="0"><div class="ea" data-ea="'+u+'"></div></div>';});
 h+='</div><div class="g"><div><div class="h">Deixar % em cada aldeia</div><input id="jja-k" inputmode="numeric" value="'+(cfg.keep||0)+'"></div><div><div class="h">Mín. tropas por envio</div><input id="jja-m" inputmode="numeric" value="'+(cfg.minTot||1)+'"></div></div>';
 h+='<div class="h" style="margin-top:6px">Só enviar o que chega até (horário do servidor)</div><div class="g"><input id="jja-dl" placeholder="12:00:00 (vazio = sem limite)" value="'+esc(cfg.dl)+'"><input id="jja-mg" inputmode="numeric" placeholder="folga (s)" value="'+(cfg.margin==null?10:cfg.margin)+'"></div><div class="h">Esquerda: horário limite · direita: folga de segurança em segundos</div><div class="h">Ordem dos envios</div><select id="jja-o"><option value="far"'+(cfg.order==='far'?' selected':'')+'>Das mais longe para as mais perto</option><option value="near"'+(cfg.order==='near'?' selected':'')+'>Das mais perto para as mais longe</option><option value="none"'+(cfg.order==='none'?' selected':'')+'>Sem ordem (como vier)</option></select>'+
 '<div class="h">Envios por segundo (1 a 8)</div><input id="jja-r" inputmode="decimal" value="'+(cfg.rate||2)+'">';
@@ -861,23 +880,38 @@ h+='<div class="st">'+(state.info?esc(state.info)+'<br>':'')+(state.short&&state
 if(plan.length){
 var pt={};plan.forEach(function(p){for(var u in p.send)pt[u]=(pt[u]||0)+p.send[u];});
 h+=Object.keys(pt).map(function(u){return '<div class="u"><span>'+esc(NAMES[u]||u)+'</span><b>'+fmt(pt[u])+'</b></div>';}).join('');
-h+='<div class="sc">'+plan.map(function(p){var c=p.st==='ok'?'ok':(/^(err|\?)/.test(p.st)?'er':'');return '<div class="'+c+'">'+esc(p.v.name)+' ('+p.v.x+'|'+p.v.y+'): '+esc(lineTxt(p))+(p.st==='ok'?' ✔':(p.st&&p.st!=='...'?' ✖ '+esc(p.st.replace(/^(err|\?):?/,'')):''))+'</div>';}).join('')+'</div>';
-if(bad.length)h+='<div class="st">'+(bad.some(function(p){return p.st[0]==='?';})?'Um envio ficou incerto: confira em Comandos antes de continuar. Ele não será reenviado sozinho.':'Parou num erro: nada foi enviado nessa aldeia, pode continuar.')+'</div>';
+if(nd>1){h+='<div class="h" style="margin-top:8px">Quanto cada aldeia recebe</div><div class="sc">'+ds.map(function(d){var g={},n=0;plan.forEach(function(p){if(p.dt.k===d.k){n++;for(var u in p.send)g[u]=(g[u]||0)+p.send[u];}});
+return '<div><b>'+d.k+'</b> · '+n+' envios: '+units.filter(function(u){return +cfg.need[u]>0;}).map(function(u){var w=Math.floor(cfg.need[u]/nd),x=g[u]||0;return '<span class="'+(x<w?'er':'ok')+'">'+fmt(x)+(x<w?' de '+fmt(w):'')+'</span> '+NAMES[u].toLowerCase();}).join(', ')+'</div>';}).join('')+'</div><div class="h" style="margin-top:8px">Envios</div>';}
+h+='<div class="sc">'+plan.map(function(p){var c=p.st==='ok'?'ok':(/^(err|\?)/.test(p.st)?'er':'');return '<div class="'+c+'">'+esc(p.v.name)+' ('+p.v.x+'|'+p.v.y+') → <b>'+p.dt.k+'</b>: '+esc(lineTxt(p))+(p.st==='ok'?' ✔':(p.st&&p.st!=='...'?' ✖ '+esc(p.st.replace(/^(err|\?):?/,'')):''))+'</div>';}).join('')+'</div>';
+if(bad.length)h+='<div class="st">'+(bad.some(function(p){return p.st[0]==='?';})?'Um envio ficou incerto: confira em Comandos antes de continuar. Ele não será reenviado sozinho.':'Parou num erro: nada saiu nesse envio, pode continuar.')+'</div>';
 h+=running?'<button class="rd" id="jja-s">⏹ Parar</button>':'<button class="rd" id="jja-go">⚔ '+(ok?'Continuar envio':'Enviar apoio')+' ('+(plan.length-ok)+')</button>';
 }
 }
 h+='<button id="jja-b" style="width:100%;margin-top:8px">‹ Trocar grupo/destino</button>';
 }
 P.innerHTML=h;
+var ta=P.querySelector('#jja-d');if(ta){var cn=function(){cfg.dest=ta.value;var n=dests().length;P.querySelector('#jja-dn').textContent=n?n+' aldeia'+(n>1?'s':'')+' de destino':'';};ta.oninput=cn;cn();}
+if(step===2){
+var src=sources(),nd2=dests().length,av={};
+var upd=function(){var kp=P.querySelector('#jja-k').value;units.forEach(function(u){
+av[u]=src.reduce(function(s,v){return s+can(v,u,kp);},0);
+P.querySelector('[data-all="'+u+'"]').textContent='tenho '+fmt(av[u]);
+var n=parseInt(P.querySelector('input[data-u="'+u+'"]').value.replace(/\D/g,''),10)||0,e=P.querySelector('[data-ea="'+u+'"]');
+e.textContent=!n?'':(n>av[u]?'Faltam '+fmt(n-av[u])+' · ':'')+'= '+fmt(Math.floor(Math.min(n,av[u])/nd2))+' em cada';e.style.color=n>av[u]?'#f85149':'';});};
+var chg=function(){upd();var b=P.querySelector('#jja-go');if(b&&!running){b.disabled=true;b.style.opacity=.5;b.textContent='Valores mudaram: toque em Calcular';}};
+P.querySelectorAll('input[data-u],#jja-k,#jja-m,#jja-dl,#jja-mg,#jja-o').forEach(function(i){i.addEventListener(i.tagName==='SELECT'?'change':'input',chg);});
+P.querySelectorAll('[data-all]').forEach(function(s){s.onclick=function(){if(running)return;P.querySelector('input[data-u="'+s.dataset.all+'"]').value=av[s.dataset.all]||'';chg();};});
+upd();
+}
 P.querySelector('#jja-x').onclick=function(){stop=true;P.remove();};
 var g=P.querySelector('#jja-g');if(g)g.onchange=function(){cfg.group=+g.value;save();};
 var n=P.querySelector('#jja-n');if(n)n.onclick=async function(){
 cfg.dest=P.querySelector('#jja-d').value;cfg.group=+P.querySelector('#jja-g').value;save();
-if(!dest()){msg='Digite a coordenada no formato 500|500.';draw();return;}
+if(!dests().length){msg='Digite pelo menos uma coordenada no formato 500|500.';draw();return;}
 msg='Lendo as aldeias...';draw();
 try{await loadVills();await loadSpeed();if(!vills.length)throw Error('Nenhuma aldeia com tropas em casa nesse grupo.');step=2;plan=[];state={};msg='';}catch(e){msg='<span class="er">'+esc(e.message)+'</span>';}
 draw();};
-var pb=P.querySelector('#jja-p');if(pb)pb.onclick=async function(){readNeed();await loadSpeed();state.short=makePlan();state.calc=1;draw();};
+var pb=P.querySelector('#jja-p');if(pb)pb.onclick=async function(){if(running)return;readNeed();await loadSpeed();state.short=makePlan();state.calc=1;draw();};
 var gb=P.querySelector('#jja-go');if(gb)gb.onclick=function(){readNeed();runAll();};
 var sb=P.querySelector('#jja-s');if(sb)sb.onclick=function(){stop=true;};
 var bb=P.querySelector('#jja-b');if(bb)bb.onclick=function(){if(running)return;step=1;plan=[];state={};draw();};
@@ -1709,7 +1743,7 @@ var ar=sessionStorage.getItem('JJ_SCRIPTS_AUTORUN');
 }catch(e){}
 
 var M=document.createElement('div');M.id='jjmob';
-M.innerHTML='<style>#jjmob{max-height:calc(100vh - 170px);overflow:auto;position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:99999;width:min(420px,94vw);background:#0d1117f2;color:#e6edf3;border:1px solid #3ff6;border-radius:14px;padding:12px;font:15px Verdana,sans-serif;box-sizing:border-box;box-shadow:0 8px 30px #000a}#jjmob .lg{text-align:center}#jjmob .lg img{height:64px;max-width:100%}#jjmob .tt{text-align:center;font-weight:bold;color:#3ff;margin:4px 0 10px;letter-spacing:1px}#jjmob button{display:block;width:100%;box-sizing:border-box;min-height:58px;margin:8px 0;background:#161b22;color:#e6edf3;border:1px solid #3ff6;border-radius:12px;font:bold 16px Verdana,sans-serif;text-align:left;padding:10px 14px}#jjmob button small{display:block;font:12px Verdana,sans-serif;color:#8b949e;margin-top:3px}#jjmob button.x{min-height:46px;text-align:center;border-color:#30363d;color:#8b949e}</style><div class="lg"><img src="'+LOGO+'" onerror="this.onerror=null;this.src=\''+LOGO2+'\'"></div><div class="tt">JJ MOBILE v3.10</div><button data-t="mapa">🗺️ Mapa JJ<small>Cores por grupo, sirene, mover aldeias e coletar coordenadas</small></button><button data-t="pal">☠️ Matar Paladino<small>Paladino + escolta para a defesa</small></button><button data-t="n1p">👑 Nobre por 1 Pacote<small>Lista as aldeias e recruta com 1 toque</small></button><button data-t="env">🚚 Enviar Recursos<small>Proporção de cunhagem; segure para enviar tudo</small></button><button data-t="apo">🛡️ Apoio em Massa<small>Divide tropas totais entre as aldeias do grupo</small></button><button data-t="bal">⚖️ Balanceador de Recursos<small>Equilibra madeira, argila e ferro entre suas aldeias</small></button><button data-t="fil">🔎 Filtro de Apoio<small>Retirar tropas fora ou devolver apoios, com filtro</small></button><button data-t="cole">🧺 Coleta em Massa<small>Divide as tropas entre as 4 coletas de cada aldeia</small></button><button data-t="enc">📦 Encher Armazéns<small>Manda recursos para um grupo até o armazém ficar cheio</small></button><button data-t="cnt">📊 Contador de Tropas<small>Em casa, em trânsito, apoio e total</small></button><button class="x" data-t="x">✕ Fechar</button>';
+M.innerHTML='<style>#jjmob{max-height:calc(100vh - 170px);overflow:auto;position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:99999;width:min(420px,94vw);background:#0d1117f2;color:#e6edf3;border:1px solid #3ff6;border-radius:14px;padding:12px;font:15px Verdana,sans-serif;box-sizing:border-box;box-shadow:0 8px 30px #000a}#jjmob .lg{text-align:center}#jjmob .lg img{height:64px;max-width:100%}#jjmob .tt{text-align:center;font-weight:bold;color:#3ff;margin:4px 0 10px;letter-spacing:1px}#jjmob button{display:block;width:100%;box-sizing:border-box;min-height:58px;margin:8px 0;background:#161b22;color:#e6edf3;border:1px solid #3ff6;border-radius:12px;font:bold 16px Verdana,sans-serif;text-align:left;padding:10px 14px}#jjmob button small{display:block;font:12px Verdana,sans-serif;color:#8b949e;margin-top:3px}#jjmob button.x{min-height:46px;text-align:center;border-color:#30363d;color:#8b949e}</style><div class="lg"><img src="'+LOGO+'" onerror="this.onerror=null;this.src=\''+LOGO2+'\'"></div><div class="tt">JJ MOBILE v3.11</div><button data-t="mapa">🗺️ Mapa JJ<small>Cores por grupo, sirene, mover aldeias e coletar coordenadas</small></button><button data-t="pal">☠️ Matar Paladino<small>Paladino + escolta para a defesa</small></button><button data-t="n1p">👑 Nobre por 1 Pacote<small>Lista as aldeias e recruta com 1 toque</small></button><button data-t="env">🚚 Enviar Recursos<small>Proporção de cunhagem; segure para enviar tudo</small></button><button data-t="apo">🛡️ Apoio em Massa<small>Divide o total entre uma ou várias aldeias de destino</small></button><button data-t="bal">⚖️ Balanceador de Recursos<small>Equilibra madeira, argila e ferro entre suas aldeias</small></button><button data-t="fil">🔎 Filtro de Apoio<small>Retirar tropas fora ou devolver apoios, com filtro</small></button><button data-t="cole">🧺 Coleta em Massa<small>Divide as tropas entre as 4 coletas de cada aldeia</small></button><button data-t="enc">📦 Encher Armazéns<small>Manda recursos para um grupo até o armazém ficar cheio</small></button><button data-t="cnt">📊 Contador de Tropas<small>Em casa, em trânsito, apoio e total</small></button><button class="x" data-t="x">✕ Fechar</button>';
 document.body.appendChild(M);
 M.querySelectorAll('button').forEach(function(b){b.onclick=function(){M.remove();var t=b.dataset.t;if(t==='mapa')jjMapaJJ();else if(t==='pal')jjMatarPaladino();else if(t==='env')jjEnviar();else if(t==='apo')jjApoio();else if(t==='bal')jjBalanceador();else if(t==='fil')jjFiltroApoio();else if(t==='cole')jjColeta();else if(t==='enc')jjEncher();else if(t==='cnt')jjContador();else if(t==='n1p')jjN1P();};});
 

@@ -1,4 +1,4 @@
-/* JJ Mobile v3.13 - Criar Grupos + Mapa JJ + Matar Paladino + Nobre por 1 Pacote + Enviar + Contador (versao para celular) */
+/* JJ Mobile v3.14 - Criar Grupos + Mapa JJ + Matar Paladino + Nobre por 1 Pacote + Enviar + Contador (versao para celular) */
 (function(){
 var gd=window.game_data;
 if(!gd){alert('Abra o JJ Mobile dentro do Tribal Wars.');return;}
@@ -1737,10 +1737,11 @@ clearTimeout(JJLKT);JJLKT=setTimeout(function(){JJLK=0;jjLock(0);},900000);
 
 
 /* =====================================================================
-   JJ GRUPOS v1.2  -  cria grupos manuais e dinamicos em sequencia
+   JJ GRUPOS v1.3  -  cria grupos manuais e dinamicos em sequencia
    - Le o formulario REAL do jogo na hora; nenhum campo e inventado.
    - 1 toque = 1 acao (regra BR). O botao ja avanca para a proxima.
-   - Nunca apaga nem altera grupo que ja existia.
+   - Nunca apaga grupo nem altera grupo que ja tenha filtros.
+     So preenche grupo vazio com o mesmo nome exato.
    - Se nao reconhecer a pagina, para e mostra um diagnostico.
    ===================================================================== */
 async function jjGrupos(){
@@ -1842,12 +1843,85 @@ function erroJogo(root){var e=root.querySelector(".error_box,.error");return e?l
 /* campos do formulario. O jogo as vezes abre o <form> no meio da tabela e o
    leitor de HTML solta os campos: nesse caso pega os da mesma tabela. */
 function elementos(f){
+  if(f.id==="filter_config"){
+    return Array.from(f.ownerDocument.querySelectorAll("input,select,textarea,button")).filter(function(x){var d=x.form||x.closest("form");return !d||d===f;});
+  }
   var e=Array.from(f.elements||[]);
   if(e.some(function(x){return x.type==="checkbox"||x.type==="text";})||f.querySelector("table,div,tr")){return e;}
   var raiz=f.closest("table")||f.parentElement;if(!raiz){return e;}
   return Array.from(raiz.querySelectorAll("input,select,textarea,button")).filter(function(x){
     var dono=x.closest("form")||x.form;
     return e.indexOf(x)>=0||((!dono||dono===f)&&(f.compareDocumentPosition(x)&4));});
+}
+/* o jogo so desenha os filtros com a pagina aberta: usa um quadro invisivel.
+   sandbox: o quadro nao pode navegar a tela principal nem abrir avisos. */
+var quadro=null;
+function fechaQuadro(){if(quadro){quadro.remove();quadro=null;}}
+function docQuadro(){try{var d=quadro&&quadro.contentDocument;return d&&d.body?d:null;}catch(e){return null;}}
+function foto(d,url){if(d){ultimo={url:url,fim:String(d.URL),html:d.documentElement.outerHTML};}}
+function temBot(d){return !!d.querySelector("[id*=botprotection],[id*=bot_protection],[class*=captcha],iframe[src*=captcha]");}
+async function esperaFiltros(id,ms){
+  var fim=Date.now()+ms;
+  while(Date.now()<fim){
+    await espera(150);
+    var d=docQuadro();if(!d||d.jjEnviado){continue;}
+    if(temBot(d)){throw new Error("O jogo pediu verificação anti-bot. Resolva no jogo e toque de novo.");}
+    var f=formConfig(d);
+    if(f&&d.readyState!=="loading"){await espera(250);d=docQuadro();f=d&&formConfig(d);if(f){return {f:f,d:d};}}
+    if(quadro.jjCarregou&&!d.querySelector("#filter_config")&&d.querySelector("form,#content_value")){return null;}
+  }
+  return null;
+}
+function novoQuadro(){
+  fechaQuadro();quadro=document.createElement("iframe");
+  quadro.setAttribute("sandbox","allow-same-origin allow-scripts allow-forms");
+  quadro.style.cssText="position:fixed;left:-3000px;top:0;width:1100px;height:900px;border:0;opacity:0;pointer-events:none";
+  quadro.onload=function(){if(quadro){quadro.jjCarregou=true;}};
+}
+async function abrirVivo(id){
+  var url=BASE+"dynamic&group="+id;
+  novoQuadro();quadro.src=url;document.body.appendChild(quadro);
+  var c=await esperaFiltros(id,12000);
+  if(!c){                                    /* quadro bloqueado: monta com o HTML ja lido */
+    var d0=docQuadro();
+    if(!d0||!d0.querySelector("#content_value,#filter_config")){
+      await pagina(url);
+      var h=ultimo.html.replace(/<head([^>]*)>/i,'<head$1><base href="'+location.origin+'/">').replace(/MDS\.topNav\.setMenu/g,"void");
+      novoQuadro();quadro.srcdoc=h;document.body.appendChild(quadro);
+      c=await esperaFiltros(id,12000);
+    }
+  }
+  if(!c){foto(docQuadro(),url);fechaQuadro();throw new Error("DIAG Não reconheci a tela de filtros.");}
+  foto(c.d,url);aprender(c.f);return c;
+}
+function idDe(c){var g=c.f.querySelector("input[name=group_id]");return g?String(g.value):"";}
+function avisa(e,tipos){var W=e.ownerDocument.defaultView;tipos.forEach(function(t){e.dispatchEvent(new W.Event(t,{bubbles:true}));});}
+/* preenche uma regra na tela viva, um campo por vez */
+async function preenche(c,r){
+  function doFiltro(){return linhas(formConfig(c.d)||c.f).filter(function(l){return norm(l.f)===norm(r.f);});}
+  var i=doFiltro().findIndex(function(l){return !l.on.checked;});
+  if(i<0){return false;}
+  doFiltro()[i].on.click();await espera(200);
+  var n=campos(doFiltro()[i].els).length;
+  for(var k=0;k<n;k++){
+    var l=doFiltro()[i],cs=camposX(l.els),t=traduz(r,cs),x=cs[k];
+    if(!l.on.checked){throw new Error("DIAG O filtro "+r.f+" não ligou.");}
+    if(String(lerCampo(x))===String(t[k])){continue;}
+    if(x.k==="s"){x.e.disabled=false;x.e.selectedIndex=t[k];avisa(x.e,["input","change"]);}
+    else if(x.k==="r"){x.e[t[k]].disabled=false;x.e[t[k]].click();}
+    else{x.e.disabled=false;x.e.value=t[k];avisa(x.e,["input","keyup","change"]);}
+    await espera(220);
+  }
+  if(!bate(doFiltro()[i],r)){throw new Error("DIAG O filtro "+r.f+" não aceitou os valores. Nada foi salvo.");}
+  return true;
+}
+/* usa o proprio botao Salvar grupo do jogo e confere o resultado */
+async function salvarVivo(c,id){
+  var b=c.d.querySelector("#save_filters")||submitDe(c.f);
+  if(!b){throw new Error("DIAG Não achei o botão Salvar grupo.");}
+  c.d.jjEnviado=true;quadro.jjCarregou=false;b.click();
+  var fim=Date.now()+12000;while(Date.now()<fim&&!quadro.jjCarregou){await espera(150);}
+  return abrirVivo(id);
 }
 function dados(f){
   var p=new URLSearchParams();
@@ -1958,7 +2032,7 @@ function aprender(form){
 }
 
 /* ---------- traduz uma regra para as opcoes reais ---------- */
-var OPS=/^[<>=≥≤]+$/;
+var OPS=/^[<>=≥≤≠!]+$/;
 function op(o){return String(o).replace(">=","≥").replace("<=","≤").trim();}
 function num(v){var m=/^([FD])\*([0-9.]+)$/.exec(v);return m?String(Math.round(Number(S.cfg[m[1]])*Number(m[2]))):v;}
 function acha(c,v){
@@ -2023,7 +2097,11 @@ function compativel(g){
 function urlTipo(t){return BASE+(t==="d"?"dynamic":"static&group=0");}
 async function criar(g){
   var url=urlTipo(g.t),p=await pagina(url);
-  if(existe(p.root,g.n)){return "existe";}
+  if(existe(p.root,g.n)){
+    var vz=g.t==="d"?await vazioComNome(p.root,g.n):null;
+    if(vz){S.made[norm(g.n)]=vz;salvar();return "criado";}
+    return "existe";
+  }
   var f=formCriar(p.root);
   if(!f){throw new Error("DIAG Não reconheci o formulário de criar grupo.");}
   var i=Array.from(f.querySelectorAll("input")).find(function(x){return /^(text|)$/.test(x.getAttribute("type")||"");});
@@ -2039,22 +2117,52 @@ async function criar(g){
   }
   throw new Error(er?"O jogo recusou: "+er:"DIAG O jogo não criou o grupo.");
 }
-async function abrirConfig(id){
-  var p=await pagina(BASE+"dynamic&group="+id),f=formConfig(p.root),diag=ultimo;
-  if(!f){
-    var vis={},l=Array.from(p.root.ownerDocument.querySelectorAll("a[href]")).map(function(a){try{return new URL(a.getAttribute("href"),location.href);}catch(e){return null;}}).filter(function(u){
-      if(!u||u.origin!==location.origin||u.searchParams.get("screen")!=="overview_villages"||u.searchParams.get("mode")!=="groups"||u.searchParams.has("h")||/delet|remov|creat|toggle|save/i.test(u.search)||vis[u.search]){return false;}
-      vis[u.search]=1;
-      return (u.searchParams.get("group")===id||u.searchParams.get("group_id")===id)&&/edit|config|dynamic/i.test(u.search)&&!(u.searchParams.get("type")==="dynamic"&&u.searchParams.get("group")===id&&!u.searchParams.has("action"));
-    }).slice(0,3);
-    for(var i=0;i<l.length&&!f;i++){p=await pagina(l[i].href);f=formConfig(p.root);}
+async function configurar(g){
+  var id=S.made[norm(g.n)],c=await abrirVivo(id);
+  if(idDe(c)&&idDe(c)!==String(id)){delete S.made[norm(g.n)];salvar();return "sumiu";}
+  var e=compativel(g);if(e){throw new Error("Criado, sem filtros: "+e);}
+  var falta=faltam(c.f,g.r),n=0;
+  if(falta.length){
+    for(var i=0;i<falta.length;i++){if(await preenche(c,falta[i])){n++;}}
+    if(!n){throw new Error("INCOMPLETO: o jogo não tem linhas para "+falta.length+" regra(s). Confira o grupo.");}
+    foto(c.d,ultimo.url);
+    var q=await salvarVivo(c,id),resta=faltam(q.f,g.r).length;
+    if(resta>falta.length-n){throw new Error("DIAG Salvei, mas o jogo não guardou os filtros.");}
+    if(resta){return "continua";}
   }
-  if(!f){ultimo=diag;throw new Error("DIAG Não reconheci a tela de filtros.");}
-  aprender(f);return {f:f,url:p.url,root:p.root};
+  delete S.made[norm(g.n)];salvar();return "pronto";
+}
+/* grupo com o mesmo nome exato e nenhum filtro: devolve o numero dele */
+async function vazioComNome(root,nome){
+  var a=Array.from(root.querySelectorAll(".quickedit-group[data-id]")).find(function(e){var l=e.querySelector(".quickedit-label");return l&&limpa(l.textContent)===limpa(nome);});
+  if(!a){return null;}
+  var id=a.getAttribute("data-id"),p=await pagina(BASE+"dynamic&group="+id);
+  var m=/initial_active_filters\s*=\s*(\{[\s\S]*?\});/.exec(ultimo.html);
+  if(!m){return null;}
+  try{var o=JSON.parse(m[1]);return Object.keys(o).length>5&&Object.keys(o).every(function(k){return Array.isArray(o[k])?!o[k].length:!o[k]||!Object.keys(o[k]).length;})?id:null;}catch(e){return null;}
+}
+/* copia os grupos dinamicos que ja existem neste mundo (so leitura) */
+async function copiarMundo(aviso){
+  var p=await pagina(BASE+"dynamic"),l=ids(p.root),n=0,nomes={};
+  p.root.querySelectorAll(".quickedit-group[data-id]").forEach(function(e){var q=e.querySelector(".quickedit-label");if(q){nomes[e.getAttribute("data-id")]=limpa(q.textContent);}});
+  if(!l.length){throw new Error("Não achei grupos dinâmicos neste mundo.");}
+  for(var i=0;i<l.length;i++){
+    aviso("Lendo grupo "+(i+1)+" de "+l.length+"...");
+    if(!nomes[l[i]]){continue;}
+    var c=await abrirVivo(l[i]),nome=nomes[l[i]];
+    var r=linhas(c.f).filter(function(x){return x.on.checked;}).map(function(x){return {f:x.f,v:campos(x.els).map(function(y){var v=lerCampo(y);return y.k==="t"?String(v):(y.o[v]||"");})};});
+    if(!r.length){continue;}
+    var g={c:"Copiados deste mundo",n:nome,r:r,on:true,t:"d"},j=S.cfg.g.findIndex(function(y){return norm(y.n)===norm(nome);});
+    if(j>=0){S.cfg.g[j]=g;}else{S.cfg.g.push(g);}
+    n++;
+  }
+  fechaQuadro();
+  if(!n){throw new Error("DIAG Não consegui ler os filtros dos grupos.");}
+  salvar();return n;
 }
 /* resumo da ultima pagina, sem token nem nick */
 function diagnostico(){
-  var o=["JJ GRUPOS v1.2 mundo="+gd.world+" device="+gd.device+" tela="+innerWidth+"x"+innerHeight];
+  var o=["JJ GRUPOS v1.3 mundo="+gd.world+" device="+gd.device+" tela="+innerWidth+"x"+innerHeight];
   if(!ultimo){return o[0]+"\nNenhuma página lida ainda.";}
   var d=new DOMParser().parseFromString(ultimo.html,"text/html"),q=function(s,n){return limpa(s).slice(0,n);};
   o.push("URL "+ultimo.url,"FINAL "+ultimo.fim,"TITULO "+q(d.title,80)+" | html="+ultimo.html.length+" content_value="+!!d.querySelector("#content_value")+" mobileContent="+!!d.querySelector("#mobileContent"));
@@ -2065,55 +2173,15 @@ function diagnostico(){
   });
   o.push("LINKS");
   var v={};d.querySelectorAll("a").forEach(function(a){var t=" "+q(a.textContent,30)+" | "+(a.getAttribute("href")||"")+" | "+a.className+" | "+q(a.getAttribute("onclick"),120);if(/group/i.test(t)&&/mode=groups|onclick|config|edit|javascript|#/.test(t)){v[t]=1;}});
-  o=o.concat(Object.keys(v).slice(0,40));
+  o=o.concat(Object.keys(v).slice(0,8));
   o.push("SCRIPTS");
-  d.querySelectorAll("script").forEach(function(x){var u=x.getAttribute("src");if(u){if(/group|overview/i.test(u)){o.push(" src "+u);}}else if(/group/i.test(x.textContent)&&!/updateGameData/.test(x.textContent)){o.push(" "+q(x.textContent,1500));}});
-  var c=(d.querySelector("#content_value")||d.body).cloneNode(true);c.querySelectorAll("script,style,option").forEach(function(e){e.remove();});
+  d.querySelectorAll("script").forEach(function(x){var u=x.getAttribute("src");if(u){if(/group|overview/i.test(u)){o.push(" src "+u);}}else if(/group/i.test(x.textContent)&&!/updateGameData/.test(x.textContent)){o.push(" "+q(x.textContent,/VillageFilters/.test(x.textContent)?2500:300));}});
+  var c=(d.querySelector("#filter_config")||d.querySelector("#content_value")||d.body).cloneNode(true);c.querySelectorAll("script,style,option").forEach(function(e){e.remove();});
   o.push("HTML",limpa(c.innerHTML).slice(0,14000));
   var t=o.join("\n");
   [[gd.csrf,"CSRF"],[gd.player&&gd.player.name,"JOGADOR"],[gd.player&&gd.player.id,"ID_JOGADOR"]].forEach(function(x){if(x[0]&&String(x[0]).length>2){t=t.split(String(x[0])).join(x[1]);}});
   return t.replace(/([?&;]h=)[0-9a-z]+/gi,"$1CSRF")+"\nFIM";
 }
-async function configurar(g){
-  var id=S.made[norm(g.n)],p=await abrirConfig(id),e=compativel(g);
-  if(e){throw new Error("Criado, sem filtros: "+e);}
-  var falta=faltam(p.f,g.r),n=0;
-  if(falta.length){
-    var livres=linhas(p.f).filter(function(l){return !l.on.checked;});
-    falta.forEach(function(r){
-      var i=livres.findIndex(function(l){return norm(l.f)===norm(r.f);});
-      if(i<0){return;}
-      var cs=camposX(livres[i].els);aplicaLinha(livres[i],cs,traduz(r,cs));livres.splice(i,1);n++;
-    });
-    if(!n){throw new Error("INCOMPLETO: o jogo não tem linhas para "+falta.length+" regra(s). Confira o grupo.");}
-    var s=submitDe(p.f);if(!s){throw new Error("DIAG Não achei o botão Salvar grupo.");}
-    await enviar(p.f,s,p.url);
-    var q=await abrirConfig(id),resta=faltam(q.f,g.r).length;
-    if(resta>falta.length-n){throw new Error("DIAG Salvei, mas o jogo não guardou os filtros.");}
-    if(resta){return "continua";}
-  }
-  delete S.made[norm(g.n)];salvar();return "pronto";
-}
-/* copia os grupos dinamicos que ja existem neste mundo (so leitura) */
-async function copiarMundo(aviso){
-  var p=await pagina(BASE+"dynamic"),l=ids(p.root),n=0;
-  if(!l.length){throw new Error("DIAG Não achei grupos dinâmicos neste mundo.");}
-  for(var i=0;i<l.length;i++){
-    aviso("Lendo grupo "+(i+1)+" de "+l.length+"...");
-    var c=await pagina(BASE+"dynamic&group="+l[i]),f=formConfig(c.root);
-    if(!f){continue;}
-    aprender(f);
-    var m=/grupo:\s*["“]([^"”]+)["”]/i.exec(limpa(c.root.textContent));
-    if(!m){continue;}
-    var r=linhas(f).filter(function(x){return x.on.checked;}).map(function(x){return {f:x.f,v:campos(x.els).map(function(y){var v=lerCampo(y);return y.k==="t"?String(v):(y.o[v]||"");})};});
-    var g={c:"Copiados deste mundo",n:m[1],r:r,on:true,t:"d"},j=S.cfg.g.findIndex(function(y){return norm(y.n)===norm(m[1]);});
-    if(j>=0){S.cfg.g[j]=g;}else{S.cfg.g.push(g);}
-    n++;
-  }
-  if(!n){throw new Error("DIAG Não consegui ler os filtros dos grupos.");}
-  salvar();return n;
-}
-
 /* ---------- INTERFACE ---------- */
 function el(t,css,txt,pai){var e=document.createElement(t);if(css){e.style.cssText=css;}if(txt!=null){e.textContent=txt;}if(pai){pai.appendChild(e);}return e;}
 var BT="padding:10px 12px;border:0;border-radius:8px;background:#2d3a55;color:#fff;font:600 14px sans-serif;margin:0 6px 6px 0;min-height:42px";
@@ -2137,7 +2205,7 @@ async function tarefa(fn){
   if(ocupado){return;}ocupado=true;
   box.querySelectorAll("button").forEach(function(b){b.disabled=true;b.style.opacity=.5;});
   try{await fn();}catch(e){falha(e);}
-  ocupado=false;
+  ocupado=false;fechaQuadro();
   box.querySelectorAll("button").forEach(function(b){b.disabled=false;b.style.opacity=1;});
 }
 var temDiag=false;
@@ -2193,9 +2261,9 @@ function lista(){
   bt("Todos",f,function(){c.g.forEach(function(g){g.on=true;});muda();lista();});
   bt("Nenhum",f,function(){c.g.forEach(function(g){g.on=false;});muda();lista();});
   bt("Ler jogo",f,function(){tarefa(async function(){
-    diz("Lendo...");var p=await pagina(BASE+"dynamic"),l=ids(p.root).slice(0,15),ok=false;
-    for(var i=0;i<l.length&&!ok;i++){var f=formConfig((await pagina(BASE+"dynamic&group="+l[i])).root);if(f){aprender(f);ok=true;}}
-    if(!ok){throw new Error(l.length?"DIAG Não achei a tela de filtros de nenhum grupo.":"Você ainda não tem grupo dinâmico neste mundo. As listas serão lidas quando o primeiro for criado.");}
+    diz("Lendo...");var p=await pagina(BASE+"dynamic"),l=ids(p.root);
+    if(!l.length){throw new Error("Você ainda não tem grupo dinâmico neste mundo. As listas serão lidas quando o primeiro for criado.");}
+    await abrirVivo(l[0]);fechaQuadro();
     st={};lista();diz("✅ Listas do jogo lidas. Confira os ⚠️.");});});
   bt("Copiar grupos deste mundo",f,function(){tarefa(async function(){var n=await copiarMundo(diz);st={};lista();diz("✅ "+n+" grupos copiados para a lista. Use Exportar para levar a outro mundo.");});});
   bt("Exportar",f,function(){diz("");caixaTexto("Copie e guarde. No mundo novo, use Importar.",JSON.stringify({jjGrupos:1,cfg:c}));});
@@ -2261,11 +2329,15 @@ function executar(sel){
           else if(g.t==="m"){delete S.made[norm(g.n)];salvar();ok++;marca("✅","criado vazio");prox();}
           else{
             marca("🟡","criado, falta salvar os filtros");
-            if(!S.schema){await abrirConfig(S.made[norm(g.n)]);}   /* aprende as listas */
+            if(!S.schema){await abrirVivo(S.made[norm(g.n)]);}   /* aprende as listas */
             prepara();
           }
-        }else if(await configurar(g)==="pronto"){ok++;marca("✅","pronto");prox();}
-        else{marca("🟡","falta mais uma parte dos filtros");prepara();}
+        }else{
+          var cf=await configurar(g);
+          if(cf==="pronto"){ok++;marca("✅","pronto");prox();}
+          else if(cf==="sumiu"){marca("🟡","foi apagado no jogo, vou criar de novo");prepara();}
+          else{marca("🟡","falta mais uma parte dos filtros");prepara();}
+        }
         if(i<sel.length){diz("Toque de novo para continuar.");}
       }catch(e){
         var grave=/anti-bot|DIAG/.test(e.message),m=falha(e);if(/DIAG/.test(e.message)){bd.style.display="";}
@@ -2287,7 +2359,7 @@ var ar=sessionStorage.getItem('JJ_SCRIPTS_AUTORUN');
 }catch(e){}
 
 var M=document.createElement('div');M.id='jjmob';
-M.innerHTML='<style>#jjmob{max-height:calc(100vh - 170px);overflow:auto;position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:99999;width:min(420px,94vw);background:#0d1117f2;color:#e6edf3;border:1px solid #3ff6;border-radius:14px;padding:12px;font:15px Verdana,sans-serif;box-sizing:border-box;box-shadow:0 8px 30px #000a}#jjmob .lg{text-align:center}#jjmob .lg img{height:64px;max-width:100%}#jjmob .tt{text-align:center;font-weight:bold;color:#3ff;margin:4px 0 10px;letter-spacing:1px}#jjmob button{display:block;width:100%;box-sizing:border-box;min-height:58px;margin:8px 0;background:#161b22;color:#e6edf3;border:1px solid #3ff6;border-radius:12px;font:bold 16px Verdana,sans-serif;text-align:left;padding:10px 14px}#jjmob button small{display:block;font:12px Verdana,sans-serif;color:#8b949e;margin-top:3px}#jjmob button.x{min-height:46px;text-align:center;border-color:#30363d;color:#8b949e}</style><div class="lg"><img src="'+LOGO+'" onerror="this.onerror=null;this.src=\''+LOGO2+'\'"></div><div class="tt">JJ MOBILE v3.13</div><button data-t="mapa">🗺️ Mapa JJ<small>Cores por grupo, sirene, mover aldeias e coletar coordenadas</small></button><button data-t="pal">☠️ Matar Paladino<small>Paladino + escolta para a defesa</small></button><button data-t="n1p">👑 Nobre por 1 Pacote<small>Lista as aldeias e recruta com 1 toque</small></button><button data-t="env">🚚 Enviar Recursos<small>Proporção de cunhagem; segure para enviar tudo</small></button><button data-t="apo">🛡️ Apoio em Massa<small>Divide o total entre uma ou várias aldeias de destino</small></button><button data-t="bal">⚖️ Balanceador de Recursos<small>Equilibra madeira, argila e ferro entre suas aldeias</small></button><button data-t="fil">🔎 Filtro de Apoio<small>Retirar tropas fora ou devolver apoios, com filtro</small></button><button data-t="cole">🧺 Coleta em Massa<small>Divide as tropas entre as 4 coletas de cada aldeia</small></button><button data-t="enc">📦 Encher Armazéns<small>Manda recursos para um grupo até o armazém ficar cheio</small></button><button data-t="cnt">📊 Contador de Tropas<small>Em casa, em trânsito, apoio e total</small></button><button data-t="gru">🗂️ Criar Grupos<small>Cria os grupos manuais e dinâmicos; copia para outro mundo</small></button><button class="x" data-t="x">✕ Fechar</button>';
+M.innerHTML='<style>#jjmob{max-height:calc(100vh - 170px);overflow:auto;position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:99999;width:min(420px,94vw);background:#0d1117f2;color:#e6edf3;border:1px solid #3ff6;border-radius:14px;padding:12px;font:15px Verdana,sans-serif;box-sizing:border-box;box-shadow:0 8px 30px #000a}#jjmob .lg{text-align:center}#jjmob .lg img{height:64px;max-width:100%}#jjmob .tt{text-align:center;font-weight:bold;color:#3ff;margin:4px 0 10px;letter-spacing:1px}#jjmob button{display:block;width:100%;box-sizing:border-box;min-height:58px;margin:8px 0;background:#161b22;color:#e6edf3;border:1px solid #3ff6;border-radius:12px;font:bold 16px Verdana,sans-serif;text-align:left;padding:10px 14px}#jjmob button small{display:block;font:12px Verdana,sans-serif;color:#8b949e;margin-top:3px}#jjmob button.x{min-height:46px;text-align:center;border-color:#30363d;color:#8b949e}</style><div class="lg"><img src="'+LOGO+'" onerror="this.onerror=null;this.src=\''+LOGO2+'\'"></div><div class="tt">JJ MOBILE v3.14</div><button data-t="mapa">🗺️ Mapa JJ<small>Cores por grupo, sirene, mover aldeias e coletar coordenadas</small></button><button data-t="pal">☠️ Matar Paladino<small>Paladino + escolta para a defesa</small></button><button data-t="n1p">👑 Nobre por 1 Pacote<small>Lista as aldeias e recruta com 1 toque</small></button><button data-t="env">🚚 Enviar Recursos<small>Proporção de cunhagem; segure para enviar tudo</small></button><button data-t="apo">🛡️ Apoio em Massa<small>Divide o total entre uma ou várias aldeias de destino</small></button><button data-t="bal">⚖️ Balanceador de Recursos<small>Equilibra madeira, argila e ferro entre suas aldeias</small></button><button data-t="fil">🔎 Filtro de Apoio<small>Retirar tropas fora ou devolver apoios, com filtro</small></button><button data-t="cole">🧺 Coleta em Massa<small>Divide as tropas entre as 4 coletas de cada aldeia</small></button><button data-t="enc">📦 Encher Armazéns<small>Manda recursos para um grupo até o armazém ficar cheio</small></button><button data-t="cnt">📊 Contador de Tropas<small>Em casa, em trânsito, apoio e total</small></button><button data-t="gru">🗂️ Criar Grupos<small>Cria os grupos manuais e dinâmicos; copia para outro mundo</small></button><button class="x" data-t="x">✕ Fechar</button>';
 document.body.appendChild(M);
 M.querySelectorAll('button').forEach(function(b){b.onclick=function(){M.remove();var t=b.dataset.t;if(t==='mapa')jjMapaJJ();else if(t==='pal')jjMatarPaladino();else if(t==='env')jjEnviar();else if(t==='apo')jjApoio();else if(t==='bal')jjBalanceador();else if(t==='fil')jjFiltroApoio();else if(t==='cole')jjColeta();else if(t==='enc')jjEncher();else if(t==='cnt')jjContador();else if(t==='n1p')jjN1P();else if(t==='gru')jjGrupos();};});
 
